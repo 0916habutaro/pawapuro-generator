@@ -7275,6 +7275,11 @@ FICTIONAL_SPEED_BATS_SHIFTS = {
     "遊撃手": {"左": 2.0, "両": 2.0, "右": -2.0},
     "三塁手": {"左": 2.0, "両": 2.0, "右": -2.0},
 }
+# 日本人の主守備が外野の選手（22歳以上）の打席別中心（ミート, 走力）。
+# ミートと走力の過剰な連動を弱めつつ、打席差と走力分布の幅を保つ。
+FICTIONAL_OUTFIELD_CENTERS = {"右": (42, 71), "左": (46, 76), "両": (44, 74)}
+FICTIONAL_OUTFIELD_CONTACT_SLOPE = 0.25
+FICTIONAL_OUTFIELD_SPEED_SCALE = 1.03
 # 打席ごとの能力のずらし（`野手の打席の型_改修指示.md`。走力は上の FICTIONAL_SPEED_BATS_SHIFTS が受け持つ）。
 # 実在は左打者のほうがミート・守備力・捕球が高く、パワー・肩力がやや低い。若手の補正のあとに足す。
 # 22歳以上は右打のミートが合っているので左打だけ上げる。21歳以下は若手の平均（check_age_profile.py）を崩さないよう、
@@ -8687,13 +8692,26 @@ def fictional_fielder_sub_positions(rng: random.Random, position: str, batting_t
     return selected
 
 
+def fictional_outfield_speed(speed: int, contact: int, batting_throwing: str) -> int:
+    """最終査定の整数値から、打席内のミートの偏りに応じて走力を補正する。"""
+    bats = batting_throwing[-2:-1]
+    contact_center, speed_center = FICTIONAL_OUTFIELD_CENTERS.get(bats, FICTIONAL_OUTFIELD_CENTERS["両"])
+    residual = speed - FICTIONAL_OUTFIELD_CONTACT_SLOPE * (contact - contact_center)
+    return clamp(round(speed_center + FICTIONAL_OUTFIELD_SPEED_SCALE * (residual - speed_center)), 1, 100)
+
+
 def apply_fictional_fielder_balance(player: dict[str, Any], seed: int, master: MasterData) -> dict[str, Any]:
     """架空球団の日本人野手を、実在12球団の日本人野手の傾向に合わせて部分的に直す。"""
     rng = make_sub_rng(seed, FICTIONAL_FIELDER_BALANCE_NAMESPACE)
     position = str(player.get("position", ""))
     batting_throwing = str(player.get("batting_throwing", ""))
     old_abilities = dict(player.get("abilities", {}))
-    abilities = fictional_fielder_abilities(rng, old_abilities, position, int(player.get("age") or 0), batting_throwing)
+    age = int(player.get("age") or 0)
+    abilities = fictional_fielder_abilities(rng, old_abilities, position, age, batting_throwing)
+    original_speed = abilities["走力"]["value"]
+    # 年齢は既存の若手判定と同じ4月1日時点。特能には補正後の走力を使う。
+    if position == "外野手" and age > FICTIONAL_YOUNG_MAX_AGE:
+        abilities["走力"] = ability(fictional_outfield_speed(original_speed, abilities["ミート"]["value"], batting_throwing))
     sub_positions = fictional_fielder_sub_positions(rng, position, batting_throwing)
     player["sub_positions"] = sub_positions
     values = {key: float(abilities[key]["value"]) for key in FICTIONAL_FIELDER_ABILITY_KEYS}
@@ -8714,8 +8732,15 @@ def apply_fictional_fielder_balance(player: dict[str, Any], seed: int, master: M
         if rates is None:
             return 0
         up_rate, down_rate = rates
-        value, low = (arm, 55) if group == "送球" else (speed, 50)
-        shift = int(value >= 80 and rng.random() < up_rate) - int(value <= low and rng.random() < down_rate)
+        value, previous, low = (arm, arm, 55) if group == "送球" else (speed, original_speed, 50)
+        # 旧走力で引くはずの回数だけ共有乱数を進める。新たに境界を越えた分は副乱数を使い、
+        # 走塁・盗塁以外のランクや体重の抽選をずらさない。補正後70〜79の副乱数とは排他。
+        roll = rng.random() if previous >= 80 or previous <= low else None
+        if roll is None and (value >= 80 or value <= low):
+            roll = link_rng.random()
+        shift = 0
+        if roll is not None:
+            shift = int(value >= 80 and roll < up_rate) - int(value <= low and roll < down_rate)
         if group == "走塁":
             shift += int(70 <= speed < 80 and link_rng.random() < FICTIONAL_FIELDER_RUNNING_MID_RATE)
         return shift
@@ -9662,6 +9687,7 @@ def advance_foreign_import_roster_year(
 # 球団生成モード（1球団分の支配下ロスター）
 # 人数構成は実在60チームのテンプレート、戦力レベル・チームカラーは generator/team.py で決める。
 # ---------------------------------------------------------------------------
+TEAM_MODE_YOUNG_SS_NAMESPACE = "team_mode_young_ss_target_v2"
 TEAM_MODE_DOMESTIC_NAMESPACE = "team_mode_domestic_players_v1"
 TEAM_MODE_AGE_BAND_NAMESPACE = "team_mode_age_band_v1"
 # 選手格・年齢帯・型の残り人数に合わせて候補を間引く乱数（下の slot_accepts を参照）
@@ -9765,11 +9791,26 @@ def team_type_key(role: str, position: Any) -> str | None:
     return "先発" if position == "先発" else None
 
 
-def generate_team(team_seed: int | None = None, team_name: str = "", master: MasterData | None = None, profile: TeamProfile | None = None) -> dict[str, Any]:
+def young_ss_target(team_seed: int, shortstops: int, youth_slots: int) -> int:
+    """国内枠の若手遊撃を優先する人数。通常抽選でさらに若手が出ることは妨げない。"""
+    # 2024〜26年の国内比較対象36球団年で、年末21歳以下の遊撃は0人:7、1人:21、2人以上:8。
+    # 優先枠は2人まで。抽選中の年齢は4月1日時点なので、評価時の年末年齢とは区別する。
+    rng = make_sub_rng(team_seed, TEAM_MODE_YOUNG_SS_NAMESPACE)
+    goal = rng.choices((0, 1, 2), weights=(7, 21, 8), k=1)[0]
+    return max(0, min(goal, shortstops, youth_slots))
+
+
+def generate_team(
+    team_seed: int | None = None, team_name: str = "", master: MasterData | None = None,
+    profile: TeamProfile | None = None, *, roster_version: str = "v1",
+) -> dict[str, Any]:
     """実在NPB球団に近い人数構成の1球団分（支配下ロスター）を作る。
 
     profile は検証スクリプトで戦力・カラーを固定するときだけ渡す（画面からは渡さない）。
+    roster_version="young_ss_v2" は開発検証用。同じ球団seedでも v1 と選手は一致しない。
     """
+    if roster_version not in ("v1", "young_ss_v2"):
+        raise ValueError(f"未対応の球団生成方式です: {roster_version}")
     started = time.perf_counter()
     master = master or load_master_data()
     team_seed = int(team_seed) if team_seed is not None else random.SystemRandom().randrange(SEED_MAX)
@@ -9824,6 +9865,10 @@ def generate_team(team_seed: int | None = None, team_name: str = "", master: Mas
     slots += [TeamSlot("投手", group) for group in ("先発", "救援") for _ in range(pitcher_slots[group])]
     seed_rng = make_sub_rng(team_seed, TEAM_MODE_DOMESTIC_NAMESPACE)
     age_remaining = dict(age_targets)
+    ss_goal = 0
+    if roster_version == "young_ss_v2":
+        ss_goal = young_ss_target(team_seed, fielder_slots["遊撃手"], age_targets["age_u22"])
+    young_ss_count = 0
     class_remaining = {role: dict(values) for role, values in class_goal.items()}
     type_remaining = {key: dict(values) for key, values in type_goal.items()}
     left_remaining = left_target
@@ -9851,7 +9896,7 @@ def generate_team(team_seed: int | None = None, team_name: str = "", master: Mas
         # 選手格と同じく、残り人数 ÷ 出やすさ に比例する確率で採る
         return not thin or accept_rng.random() < remaining_ratio(type_remaining[key], natural_type[key], archetype)
 
-    def slot_accepts(info: dict[str, Any], slot: TeamSlot, level: int, final: bool = False) -> bool:
+    def slot_accepts(info: dict[str, Any], slot: TeamSlot, level: int, final: bool = False, prefer_young: bool = False) -> bool:
         """generate_player から3回呼ばれる（年齢・選手格が決まった時点の early、ポジション・投打が決まった時点、
         型が決まった時点の type）。選手格の先読みと間引きは early、型の間引きは type のときだけ行う。
         final は完成した選手での確かめ直し（乱数は引かない）。"""
@@ -9860,6 +9905,8 @@ def generate_team(team_seed: int | None = None, team_name: str = "", master: Mas
             return type_accepts(info, slot, level, thin=True)
         early = stage == "early"
         if info.get("roster_origin") != "domestic" or info.get("role") != slot.role:
+            return False
+        if prefer_young and int(info["age"]) > 21:
             return False
         if level < TEAM_MODE_RELAX_ROLE and not early:
             group = team_pitcher_group(info.get("position")) if slot.role == "投手" else info.get("position")
@@ -9914,14 +9961,20 @@ def generate_team(team_seed: int | None = None, team_name: str = "", master: Mas
         first_level = first_level if class_possible(slot.role) else TEAM_MODE_RELAX_CLASS
         # 今の時点で割り当てられる見込みがあるときだけ先読みする（確率の低い組み合わせを除いて → 重みが正の組み合わせ全部で）
         lookahead["cells"] = next((cells for cells in (likely_cells, possible_cells) if assignment_feasible(class_demands(), age_remaining, cells)), None)
-        for level in range(first_level, TEAM_MODE_RELAX_ROLE + 1):
+        # 遊撃の生成順は変えない。通常の全条件を満たせる間だけ、若手を追加で1巡探す。
+        # 見つからなければ、型・格・年齢等をゆるめる前に、全年齢で通常通り抽選し直す。
+        passes = [(level, False) for level in range(first_level, TEAM_MODE_RELAX_ROLE + 1)]
+        if (slot.group == "遊撃手" and young_ss_count < ss_goal
+                and first_level == 0 and age_remaining["age_u22"] > 0):
+            passes.insert(0, (0, True))
+        for level, prefer_young in passes:
             for _attempt in range(TEAM_ROSTER_DOMESTIC_MAX_ATTEMPTS):
                 candidate = generate_player(
                     slot.role, "架空球団用", master,
                     seed=seed_rng.randrange(SEED_MAX),
                     used_names=set(used_names),
                     team_profile=profile,
-                    accept=partial(slot_accepts, slot=slot, level=level),
+                    accept=partial(slot_accepts, slot=slot, level=level, prefer_young=prefer_young),
                 )
                 if candidate is None:
                     continue
@@ -9929,7 +9982,7 @@ def generate_team(team_seed: int | None = None, team_name: str = "", master: Mas
                     name_retries += 1
                     continue
                 # 能力の調整後にポジションなどが変わっていないか、完成した選手でも確かめる
-                if not slot_accepts(candidate, slot, level, final=True):
+                if not slot_accepts(candidate, slot, level, final=True, prefer_young=prefer_young):
                     continue
                 chosen, chosen_level = candidate, level
                 break
@@ -9952,6 +10005,8 @@ def generate_team(team_seed: int | None = None, team_name: str = "", master: Mas
             pitchers_remaining -= 1
             if str(chosen.get("batting_throwing", "")).startswith("左投"):
                 left_remaining -= 1
+        if ss_goal and chosen["position"] == "遊撃手" and chosen["age"] <= 21:
+            young_ss_count += 1
         domestic_players.append(chosen)
 
     players = domestic_players + foreign_players
@@ -9984,6 +10039,7 @@ def generate_team(team_seed: int | None = None, team_name: str = "", master: Mas
         "sub_color": profile.sub_color,
         "profile": profile,
         "template": targets["template"],
+        **({"roster_version": roster_version, "young_ss_goal_apr01": ss_goal} if roster_version != "v1" else {}),
         "targets": effective_targets,
         "actual": team_composition_counts(players),
         "retired_numbers": retired_numbers,
