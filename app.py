@@ -8512,6 +8512,74 @@ def fictional_right_relief_pitches(
     return [*balls, make_breaking_ball(weighted_choice(rng, items), movement, True, 2)]
 
 
+# 若手左先発では第二カーブ方向の不足が大きい。他方向を増やさず、第一カーブ方向の空き枠だけを補う。
+FICTIONAL_YOUNG_LEFT_STARTER_SECOND_NAMESPACE = "fictional_young_left_starter_second_v1"
+FICTIONAL_YOUNG_LEFT_STARTER_CURVE_CHANCE = 0.78
+FICTIONAL_YOUNG_LEFT_STARTER_CURVE_MOVEMENT = {1: 70, 2: 23}
+
+
+def fictional_young_left_starter_second_pitch(
+    balls: list[dict[str, Any]], *, npb_years: int | None, position: str, batting_throwing: str,
+    speed: float, age: int, weakness_profile: str, seed: int,
+) -> list[dict[str, Any]]:
+    """若手左先発の第2カーブ枠を補う。第一球種や既存の第二球種・第二ストレートは触らない。"""
+    if (not PHASE4_SECONDARY_SLOTS_ENABLED or position != "先発" or not batting_throwing.startswith("左投")
+            or not isinstance(npb_years, int) or not 1 <= npb_years <= 3 or weakness_profile == "球種不足"
+            or len(balls) != 2 or len(primary_breaking_balls(balls)) != 2):
+        return balls
+    bases = [b for b in balls if b.get("direction_code") == "2"]
+    if len(bases) != 1 or pitch_movement(bases[0]) < 2:
+        return balls
+    base = bases[0]
+    chance = FICTIONAL_YOUNG_LEFT_STARTER_CURVE_CHANCE
+    # 19歳以下で押し上げすぎない。第二の変化量自体は全年齢で1〜2。
+    if 0 < age <= FICTIONAL_YOUNG_BREAKING_MAX_AGE:
+        chance *= 0.7
+    rng = make_sub_rng(seed, FICTIONAL_YOUNG_LEFT_STARTER_SECOND_NAMESPACE)
+    if rng.random() >= chance:
+        return balls
+    table = FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE if FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE is not None else load_fictional_pitch_type_speed()
+    if not table:
+        return balls
+    x = pitch_type_speed_x(table, speed, "左投")
+    # 観測された第二カーブ方向は変化量1〜2で、同方向の第一球種より小さい。
+    limit = pitch_movement(base) - 1
+    existing_names = {str(b["name"]) for b in balls}
+    levels = []
+    for movement, weight in FICTIONAL_YOUNG_LEFT_STARTER_CURVE_MOVEMENT.items():
+        if movement > limit:
+            continue
+        names = [
+            (name, w * (3.0 if name == "スラーブ" else 1.0))
+            for name, w in pitch_type_name_weights(
+                table, "左投", "2", movement, x, batting_throwing, second_pitch=True, exclude=str(base["name"]),
+            )
+            if name not in existing_names
+        ]
+        if names:
+            levels.append(((movement, names), weight))
+    if not levels:
+        return balls
+    movement, names = weighted_choice(rng, levels)
+    return [*balls, make_breaking_ball(weighted_choice(rng, names), movement, True, 2)]
+
+
+def adjust_team_young_left_starter_second_pitches(players: list[dict[str, Any]]) -> None:
+    for p in players:
+        if (p.get("category") != "架空球団用" or p.get("roster_origin") != "domestic"
+                or p.get("role") != "投手" or p.get("position") != "先発"
+                or not str(p.get("batting_throwing", "")).startswith("左投")):
+            continue
+        speed = pitcher_speed_value(p["abilities"])
+        if speed is None:
+            continue
+        p["breaking_balls"] = fictional_young_left_starter_second_pitch(
+            p["breaking_balls"], npb_years=p.get("npb_years"), position=p["position"],
+            batting_throwing=p["batting_throwing"], speed=speed, age=int(p.get("age") or 0),
+            weakness_profile=str(p.get("weakness_profile", "")), seed=int(p["seed"]),
+        )
+
+
 def fictional_movement_by_quality(rng: random.Random, breaking_balls: list[dict[str, Any]], role: str, control: float, stamina: float,
                                   protect_finisher: bool = False, speed: float | None = None) -> list[dict[str, Any]]:
     """投手の良し悪し（コントロール・スタミナ）と球種数・球速に合わせて、変化球の総変化量を最大3段階増減する。種類・数・方向は変えない。
@@ -10284,6 +10352,8 @@ def generate_team(
     retired_numbers = assign_uniform_numbers(players, team_seed)
     # 初球○の付け足しだけで、同じシードの他選手まで背番号が変わらないようにする。
     adjust_team_mid_outfield_first_pitch(domestic_players, master)
+    # 追加の第2変化球だけで既存の番号順や他の生成結果を変えない。
+    adjust_team_young_left_starter_second_pitches(domestic_players)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
