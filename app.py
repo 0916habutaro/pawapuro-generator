@@ -8432,6 +8432,59 @@ def fictional_pitch_type_by_speed(rng: random.Random, breaking_balls: list[dict[
     return balls
 
 
+FICTIONAL_RELIEF_SECOND_NAMESPACE = "fictional_right_relief_second_v1"
+FICTIONAL_RELIEF_FORK_NAMESPACE = "fictional_right_relief_fork_v1"
+# 第一2方向の右救援で第二ありは実在約4割、生成約3割。空いている枠の約1/6だけを補う。
+FICTIONAL_RELIEF_SECOND_CHANCE = 0.17
+FICTIONAL_RELIEF_FORK_EXTRA_WEIGHT = 0.25
+
+
+def fictional_right_relief_pitches(
+    balls: list[dict[str, Any]], *, npb_years: int | None, position: str, batting_throwing: str,
+    speed: float, age: int, weakness_profile: str, seed: int,
+) -> list[dict[str, Any]]:
+    """国内右救援の第一の方向・変化量を保ったまま、球種名と空き第二枠を別々に補正する。"""
+    if (position not in ("中継ぎ", "抑え") or not batting_throwing.startswith("右投")
+            or not npb_years or not 1 <= npb_years <= 7):
+        return balls
+    table = FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE if FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE is not None else load_fictional_pitch_type_speed()
+    if not table:
+        return balls
+    x = pitch_type_speed_x(table, speed, "右投")
+    if npb_years >= 4 and not any(b["name"] == "フォーク" for b in balls):
+        # 既存抽選のフォーク確率を p として、追加重み a*p を元の総重み 1 に足す。
+        # 非フォーク時だけ a*p/(1+a*p) を引けば、他の名前の比率を保ち、引き直しによる巻き添えを防げる。
+        for i, ball in enumerate(balls):
+            if ball.get("direction_code") != "3" or ball.get("is_second_pitch"):
+                continue
+            items = pitch_type_name_weights(table, "右投", "3", pitch_movement(ball), x, batting_throwing)
+            extra = FICTIONAL_RELIEF_FORK_EXTRA_WEIGHT * dict(items).get("フォーク", 0.0)
+            if extra and make_sub_rng(seed, FICTIONAL_RELIEF_FORK_NAMESPACE).random() < extra / (sum(w for _, w in items) + extra):
+                balls = list(balls)
+                balls[i] = {**ball, "name": "フォーク"}
+            break
+
+    # 第一2方向だけ。既存の第二変化球・第二ストレート、球種不足の設定を上書きしない。
+    if len(balls) != 2 or len(primary_breaking_balls(balls)) != 2 or weakness_profile == "球種不足":
+        return balls
+    rng = make_sub_rng(seed, FICTIONAL_RELIEF_SECOND_NAMESPACE)
+    if rng.random() >= FICTIONAL_RELIEF_SECOND_CHANCE:
+        return balls
+    base = weighted_choice(rng, [(b, SECOND_PITCH_DIRECTION_WEIGHTS[b["direction_code"]]) for b in balls])
+    code = base["direction_code"]
+    # 既存の第二の変化量分布から変化量を選び、球速表で同方向・同量の合法な名前を抽選する。
+    limit = pitch_movement(base)
+    # 年齢上限適用後に追加する第二球種は、19歳以下では決め球以外の上限を守る。
+    if 0 < age <= FICTIONAL_YOUNG_BREAKING_MAX_AGE:
+        limit = min(limit, FICTIONAL_YOUNG_FINISHER_MAX_MOVEMENT - 1)
+    movement = weighted_choice(rng, [(m, w) for m, w in SECOND_PITCH_MOVEMENT_WEIGHTS.items() if m <= limit])
+    items = pitch_type_name_weights(table, "右投", code, movement, x, batting_throwing,
+                                    second_pitch=True, exclude=base["name"])
+    if not items:
+        return balls
+    return [*balls, make_breaking_ball(weighted_choice(rng, items), movement, True, 2)]
+
+
 def fictional_movement_by_quality(rng: random.Random, breaking_balls: list[dict[str, Any]], role: str, control: float, stamina: float,
                                   protect_finisher: bool = False, speed: float | None = None) -> list[dict[str, Any]]:
     """投手の良し悪し（コントロール・スタミナ）と球種数・球速に合わせて、変化球の総変化量を最大3段階増減する。種類・数・方向は変えない。
@@ -8477,6 +8530,85 @@ def fictional_movement_by_quality(rng: random.Random, breaking_balls: list[dict[
         pick["movement"] = pick["level"] = pitch_movement(pick) + (1 if up else -1)
     enforce_second_pitch_movement_order(balls)
     return balls
+
+
+FICTIONAL_TENURE_MOVEMENT_NAMESPACE = "fictional_pitcher_tenure_movement_v1"
+# 4–5年目、6–7年目の適用率。救援は同じ第一総変化量でも決め球の不足が大きい。
+FICTIONAL_TENURE_FINISHER_CHANCE = {"先発": (0.16, 0.20), "救援": (0.34, 0.43)}
+
+
+def fictional_tenure_pitch_movement(
+    breaking_balls: list[dict[str, Any]], *, age: int, npb_years: int | None, position: str, seed: int,
+) -> list[dict[str, Any]]:
+    """国内投手の在籍年数に応じ、球種を入れ替えず第一変化量だけを再配分する。"""
+    if age <= FICTIONAL_YOUNG_BREAKING_MAX_AGE or npb_years not in (1, 2, 4, 5, 6, 7):
+        return breaking_balls
+
+    young = npb_years in (1, 2)
+    role = "先発" if position == "先発" else "救援"
+    chance = 0.50 if young else FICTIONAL_TENURE_FINISHER_CHANCE[role][int(npb_years >= 6)]
+    if make_sub_rng(seed, FICTIONAL_TENURE_MOVEMENT_NAMESPACE).random() >= chance:
+        return breaking_balls
+
+    primary_indices = [
+        i for i, ball in enumerate(breaking_balls)
+        if ball.get("kind") == "breaking" and not ball.get("is_second_pitch")
+    ]
+    if len(primary_indices) < 2:
+        return breaking_balls
+    primaries = [breaking_balls[i] for i in primary_indices]
+    movement = [pitch_movement(ball) for ball in primaries]
+    if max(movement) != (4 if young else 3):
+        return breaking_balls
+
+    # 第二球種は削除も弱化もしない。同方向の第二の変化量を第一の下限にする。
+    second_by_direction = {
+        ball["direction_code"]: pitch_movement(ball) for ball in breaking_balls
+        if ball.get("kind") == "breaking" and ball.get("is_second_pitch")
+    }
+    masters = [BREAKING_BY_NAME[str(ball["name"])] for ball in primaries]
+    minima = [
+        max(int(master.get("min_movement", 1)), second_by_direction.get(ball["direction_code"], 0))
+        for ball, master in zip(primaries, masters, strict=True)
+    ]
+    maxima = [int(master.get("max_movement", 7)) for master in masters]
+
+    if young:
+        donors = [i for i, value in enumerate(movement) if value == 4]
+        if any(minima[i] > 3 for i in donors):
+            return breaking_balls
+        # 4の球が複数ある場合も、すべて3に収められるときだけ適用する。
+        room = sum(max(0, min(3, limit) - value) for value, limit in zip(movement, maxima, strict=True))
+        if room < len(donors):
+            return breaking_balls
+        for i in donors:
+            receiver = min(
+                (j for j, value in enumerate(movement) if value < min(3, maxima[j])),
+                key=movement.__getitem__,
+            )
+            movement[i] -= 1
+            movement[receiver] += 1
+    else:
+        # 元から3の球を4に引き上げる。5以上を新設せず、増減は1段ずつに限る。
+        for receiver, value in enumerate(movement):
+            if value != 3 or maxima[receiver] < 4:
+                continue
+            donor = max(
+                (i for i, v in enumerate(movement) if i != receiver and v > minima[i]),
+                key=movement.__getitem__, default=None,
+            )
+            if donor is not None:
+                movement[donor] -= 1
+                movement[receiver] += 1
+                break
+        else:
+            return breaking_balls
+
+    result = list(breaking_balls)
+    for i, value in zip(primary_indices, movement, strict=True):
+        if value != pitch_movement(breaking_balls[i]):
+            result[i] = {**breaking_balls[i], "movement": value, "level": value}
+    return result
 
 
 def fictional_pitcher_ranked_weights_key(group: str, position: str, batting_throwing: str) -> str:
@@ -8654,6 +8786,14 @@ def apply_fictional_pitcher_balance(player: dict[str, Any], seed: int, master: M
     )
     player["abilities"] = abilities
     fictional_adjust_physique(rng, player, "投手")
+    if player.get("roster_origin") == "domestic":
+        player["breaking_balls"] = fictional_tenure_pitch_movement(
+            player["breaking_balls"], age=age, npb_years=player.get("npb_years"), position=position, seed=seed,
+        )
+        player["breaking_balls"] = fictional_right_relief_pitches(
+            player["breaking_balls"], npb_years=player.get("npb_years"), position=position, batting_throwing=batting_throwing,
+            speed=speed, age=age, weakness_profile=str(player.get("weakness_profile", "")), seed=seed,
+        )
     return player
 
 
