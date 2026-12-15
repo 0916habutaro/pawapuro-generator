@@ -7476,6 +7476,37 @@ def _fictional_adjust_specials(rng: random.Random, master: MasterData, role: str
     return selected
 
 
+# 球団別に見ると若手投手は、年齢・能力を揃えても回復C以上が多い。
+# (B〜C の累積重みを減らす比率, B〜D の累積重みを減らす比率)。
+# C以上だけでなくD以上も単調に保つ。B・Cの一定割合を直接Eに移すと、
+# 能力がとても高い投手ほどかえってEが増えてしまう。
+# 先発・救援それぞれの抽選表を生かし、NPB年数が進むほど補正を弱くする。
+FICTIONAL_EARLY_PITCHER_RECOVERY = {1: (0.90, 0.27), 2: (0.75, 0.18), 3: (0.60, 0.07)}
+# 若手救援は回復の下げ幅を抑え、全年次の救援分布が下に寄りすぎないようにする。
+FICTIONAL_EARLY_RELIEVER_RECOVERY_SCALE = 0.55
+
+
+def early_pitcher_recovery_weights(
+    weights: dict[str, float], npb_years: int | None, *, reliever: bool = False,
+) -> dict[str, float]:
+    """年齢・能力補正後の回復の重みを、総量・両端・ランク順を保ったまま調整する。"""
+    adjustment = FICTIONAL_EARLY_PITCHER_RECOVERY.get(npb_years)
+    if not adjustment or not all(key in weights for key in ("B", "C", "D", "E")):
+        return weights
+    reduce_bc, reduce_bcd = adjustment
+    if reliever:
+        reduce_bc *= FICTIONAL_EARLY_RELIEVER_RECOVERY_SCALE
+        reduce_bcd *= FICTIONAL_EARLY_RELIEVER_RECOVERY_SCALE
+    bc = weights["B"] + weights["C"]
+    to_e = (bc + weights["D"]) * reduce_bcd
+    adjusted = weights.copy()
+    adjusted["B"] *= 1.0 - reduce_bc
+    adjusted["C"] *= 1.0 - reduce_bc
+    adjusted["D"] += bc * reduce_bc - to_e
+    adjusted["E"] += to_e
+    return adjusted
+
+
 def fictional_ranked_specials(
     rng: random.Random,
     master: MasterData,
@@ -7488,6 +7519,7 @@ def fictional_ranked_specials(
     role: str = "",
     age: int | None = None,
     ability_tilt: Any = None,
+    npb_years: int | None = None,
 ) -> dict[str, str]:
     """ランク特能を実在の分布から引き直す。能力・選手格による補正では A・G を新たに作らない。
 
@@ -7498,7 +7530,8 @@ def fictional_ranked_specials(
     up_rate, down_rate = FICTIONAL_CLASS_RANK_SHIFTS.get(player_class, (0.0, 0.0))
     result: dict[str, str] = {}
     for group in groups:
-        weights = weights_by_group.get(weights_key(group) if weights_key else group) or weights_by_group.get(group)
+        key = weights_key(group) if weights_key else group
+        weights = weights_by_group.get(key) or weights_by_group.get(group)
         names = names_by_group.get(group, {})
         if not weights or not set(RANKED_SPECIAL_RANKS).issubset(names):
             if group in current:
@@ -7509,6 +7542,8 @@ def fictional_ranked_specials(
         tilt = ability_tilt(group) if ability_tilt else 0.0
         if tilt:
             weights = fictional_ability_rank_weights(weights, tilt)
+        if role == "投手" and group == "回復":
+            weights = early_pitcher_recovery_weights(weights, npb_years, reliever=key == "回復_救援")
         base = weighted_choice(rng, list(weights.items()))
         shift = link_shift(group)
         if group not in FICTIONAL_PHYSICAL_RANKED:
@@ -8614,6 +8649,7 @@ def apply_fictional_pitcher_balance(player: dict[str, Any], seed: int, master: M
         rng, master, list(current), FICTIONAL_PITCHER_RANKED_WEIGHTS, str(player.get("player_class", "")), current, link_shift,
         weights_key=lambda group: fictional_pitcher_ranked_weights_key(group, position, batting_throwing),
         role="投手", age=int(player.get("age") or 0),
+        npb_years=player.get("npb_years") if player.get("roster_origin") == "domestic" else None,
         ability_tilt=fictional_ability_rank_tilt("投手", position, {"コントロール": control, "スタミナ": stamina}),
     )
     player["abilities"] = abilities
