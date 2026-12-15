@@ -7264,6 +7264,13 @@ FICTIONAL_FIELDER_CORRELATION_TRANSFORM = (
     (-0.025, 0.093, 0.108, -0.008, 0.985, 0.016),
     (0.012, -0.028, -0.030, 0.004, 0.008, 0.990),
 )
+# 国内球団の二塁手は走力と守備力の相関が強すぎる。二つの直接係数だけを外す。
+# 補正前の平均・分散を崩さないよう、国内二塁手の別標本253人の標準化値で中心と幅を補う。
+# (相手側の中心, 係数を外した行の中心, 幅の倍率)。21歳以下と22歳以上を混ぜない。
+FICTIONAL_TEAM_SECOND_BASE_CORRELATION = {
+    "若手": ((0.333, 0.411, 1.064), (0.509, 0.258, 1.114)),
+    "一般": ((0.707, 0.558, 1.054), (0.596, 0.679, 1.034)),
+}
 # ポジションごとの補正（ミート, パワー, 走力, 肩力, 守備力, 捕球）
 FICTIONAL_FIELDER_POSITION_SHIFTS = {
     "外野手": (0.0, 0.0, 0.0, 0.0, 0.5, 0.0),
@@ -7437,7 +7444,7 @@ FICTIONAL_SPECIAL_FILLERS = {
 }
 
 
-def fictional_adjust_specials(rng: random.Random, master: MasterData, role: str, player_class: str, specials: list[str], values: dict[str, float], is_allowed: Any, hand: str = "右") -> list[str]:
+def fictional_adjust_specials(rng: random.Random, master: MasterData, role: str, player_class: str, specials: list[str], values: dict[str, float], is_allowed: Any, hand: str = "右", *, legacy_values: dict[str, float] | None = None) -> list[str]:
     """実在にない特能を外し、能力と連動する特能を付け直し、出現率を実在に寄せる（投手・野手共通）。
 
     連動する特能の保有率を投打で分けた（FICTIONAL_LINKED_HAND_RATES）ので、特能の持ち方によって後ろの抽選（出現率の補正）で
@@ -7458,7 +7465,7 @@ def fictional_adjust_specials(rng: random.Random, master: MasterData, role: str,
     fork.setstate(rng.getstate())
     result = _fictional_adjust_specials(fork, master, role, player_class, specials, values, is_allowed, hand, FICTIONAL_NOT_REAL_SPECIALS[role])
     _fictional_adjust_specials(
-        rng, master, role, player_class, specials, values, is_allowed, None,
+        rng, master, role, player_class, specials, values if legacy_values is None else legacy_values, is_allowed, None,
         FICTIONAL_NOT_REAL_SPECIALS[role] - FICTIONAL_NOT_REAL_SPECIALS_ADDED[role],
     )
     return result
@@ -8830,7 +8837,10 @@ def fictional_speed_adjust(speed: float, position: str, age: int, batting_throwi
     return compress_tail(speed, FICTIONAL_SPEED_UPPER_CAP[0], FICTIONAL_SPEED_UPPER_CAP[1], upper=True)
 
 
-def fictional_fielder_abilities(rng: random.Random, abilities: dict[str, Any], position: str, age: int = 0, batting_throwing: str = "") -> dict[str, Any]:
+def fictional_fielder_abilities(
+    rng: random.Random, abilities: dict[str, Any], position: str, age: int = 0, batting_throwing: str = "",
+    *, team_second_base: bool = False,
+) -> dict[str, Any]:
     """能力の平均・幅・相関を実在に写し、弾道をパワーから確率的に決め直す。21歳以下は若手の幅・水準に縮める。"""
     z = [
         ((ability_numeric_value(abilities, key) or mean) - mean) / sd
@@ -8840,6 +8850,19 @@ def fictional_fielder_abilities(rng: random.Random, abilities: dict[str, Any], p
     values: dict[str, float] = {}
     for key, row, mean, sd, shift in zip(FICTIONAL_FIELDER_ABILITY_KEYS, FICTIONAL_FIELDER_CORRELATION_TRANSFORM, FICTIONAL_FIELDER_TARGET_MEANS, FICTIONAL_FIELDER_TARGET_SDS, shifts):
         values[key] = mean + sd * sum(weight * item for weight, item in zip(row, z)) + shift
+    if team_second_base and position == "二塁手":
+        band = "若手" if age <= FICTIONAL_YOUNG_MAX_AGE else "一般"
+        for (i, j), (other_center, own_center, scale) in zip(
+            ((2, 4), (4, 2)), FICTIONAL_TEAM_SECOND_BASE_CORRELATION[band],
+        ):
+            key = FICTIONAL_FIELDER_ABILITY_KEYS[i]
+            weight = FICTIONAL_FIELDER_CORRELATION_TRANSFORM[i][j]
+            resid_center = FICTIONAL_FIELDER_TARGET_MEANS[i] + FICTIONAL_FIELDER_TARGET_SDS[i] * own_center + shifts[i]
+            without_cross = values[key] - FICTIONAL_FIELDER_TARGET_SDS[i] * weight * z[j]
+            values[key] = (
+                resid_center + scale * (without_cross - resid_center)
+                + FICTIONAL_FIELDER_TARGET_SDS[i] * weight * other_center
+            )
     # 実在は走力・守備力の上側が厚く、守備力の下側が薄い。
     if age > FICTIONAL_YOUNG_MAX_AGE:
         values["走力"] = fictional_speed_adjust(values["走力"], position, age, batting_throwing)
@@ -8896,15 +8919,24 @@ def fictional_outfield_speed(speed: int, contact: int, batting_throwing: str) ->
     return clamp(round(speed_center + FICTIONAL_OUTFIELD_SPEED_SCALE * (residual - speed_center)), 1, 100)
 
 
-def apply_fictional_fielder_balance(player: dict[str, Any], seed: int, master: MasterData) -> dict[str, Any]:
+def apply_fictional_fielder_balance(
+    player: dict[str, Any], seed: int, master: MasterData, *, team_mode: bool = False,
+) -> dict[str, Any]:
     """架空球団の日本人野手を、実在12球団の日本人野手の傾向に合わせて部分的に直す。"""
     rng = make_sub_rng(seed, FICTIONAL_FIELDER_BALANCE_NAMESPACE)
     position = str(player.get("position", ""))
     batting_throwing = str(player.get("batting_throwing", ""))
     old_abilities = dict(player.get("abilities", {}))
     age = int(player.get("age") or 0)
-    abilities = fictional_fielder_abilities(rng, old_abilities, position, age, batting_throwing)
-    original_speed = abilities["走力"]["value"]
+    team_second_base = team_mode and position == "二塁手" and player.get("roster_origin") == "domestic"
+    legacy_abilities = (
+        fictional_fielder_abilities(clone_rng(rng), old_abilities, position, age, batting_throwing)
+        if team_second_base else None
+    )
+    abilities = fictional_fielder_abilities(
+        rng, old_abilities, position, age, batting_throwing, team_second_base=team_second_base,
+    )
+    original_speed = (legacy_abilities if legacy_abilities is not None else abilities)["走力"]["value"]
     # 年齢は既存の若手判定と同じ4月1日時点。特能には補正後の走力を使う。
     if position == "外野手" and age > FICTIONAL_YOUNG_MAX_AGE:
         abilities["走力"] = ability(fictional_outfield_speed(original_speed, abilities["ミート"]["value"], batting_throwing))
@@ -8915,6 +8947,9 @@ def apply_fictional_fielder_balance(player: dict[str, Any], seed: int, master: M
     player["special_abilities"] = fictional_adjust_specials(
         rng, master, "野手", str(player.get("player_class", "")), list(player.get("special_abilities", [])), values,
         is_allowed, fictional_linked_hand("野手", batting_throwing, position),
+        # 実際の特能は補正後の能力で決め、後続の共有乱数は従来の数だけ進める。
+        legacy_values={k: float(legacy_abilities[k]["value"]) for k in FICTIONAL_FIELDER_ABILITY_KEYS}
+        if legacy_abilities is not None else None,
     )
     player["special_abilities"] = fictional_age_adjust_specials(seed, master, player, player["special_abilities"], abilities, values, is_allowed)
     player["special_abilities"] = fictional_special_profile_adjust(seed, master, player, player["special_abilities"], is_allowed)
@@ -9685,7 +9720,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
     elif role == "投手" and model_category == "架空球団用":
         apply_fictional_pitcher_balance(player, seed, master)
     elif role == "野手" and model_category == "架空球団用":
-        apply_fictional_fielder_balance(player, seed, master)
+        apply_fictional_fielder_balance(player, seed, master, team_mode=team_mode)
     elif role == "投手" and model_category == "ドラフト候補用":
         apply_draft_pitcher_balance(player, seed, master)
     elif role == "野手" and model_category == "ドラフト候補用":
