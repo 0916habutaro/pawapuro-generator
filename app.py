@@ -10032,6 +10032,40 @@ def young_ss_target(team_seed: int, shortstops: int, youth_slots: int) -> int:
     return max(0, min(goal, shortstops, youth_slots))
 
 
+# 実在2024〜26年版では4〜7年目の外野手に「初球○」が少なくない（右打約15%、左打約10%）。
+# 対象外・既存の特能を変えず、選手格の現行上限に空きがあるときだけ補う。両打は従来の特能区分と同じく右扱い。
+TEAM_MID_OUTFIELD_FIRST_PITCH_RATES = {"右": 0.12, "左": 0.05, "両": 0.12}
+
+
+def adjust_team_mid_outfield_first_pitch(players: list[dict[str, Any]], master: MasterData) -> None:
+    """国内球団の4〜7年目の外野手だけ、専用副乱数で初球○を追加する。"""
+    name = "初球○"
+    row = next((item for item in master.abilities if item["name"] == name), None)
+    if row is None or row.get("kind") != "blue" or special_target_role(row) not in ("野手", "共通") or is_ranked_special(row):
+        return
+    group_of = {str(item["name"]): str(item.get("group", "")) for item in master.abilities}
+    for player in players:
+        years = player.get("npb_years")
+        if (
+            player.get("category") != "架空球団用" or player.get("roster_origin") != "domestic"
+            or player.get("role") != "野手" or player.get("position") != "外野手"
+            or not isinstance(years, int) or not 4 <= years <= 7
+        ):
+            continue
+        selected = list(player.get("special_abilities") or [])
+        _low, high = special_count_bounds("架空球団用", str(player.get("player_class", "")))
+        if name in selected or sum(is_countable_special(item) for item in selected) >= high:
+            continue
+        bats = str(player.get("batting_throwing", ""))[-2:-1]
+        chance = TEAM_MID_OUTFIELD_FIRST_PITCH_RATES.get(bats, 0.0)
+        if not chance or make_sub_rng(int(player["seed"]), "team_mid_outfield_first_pitch_v1").random() >= chance:
+            continue
+        is_allowed = lambda trait: is_special_allowed_for_player(trait, "野手", "外野手", player.get("sub_positions"))  # noqa: E731
+        fictional_set_special(selected, name, True, group_of, False, is_allowed)
+        if name in selected:
+            player["special_abilities"] = selected
+
+
 def generate_team(
     team_seed: int | None = None, team_name: str = "", master: MasterData | None = None,
     profile: TeamProfile | None = None, *, roster_version: str = "v1",
@@ -10248,6 +10282,8 @@ def generate_team(
         player["roster_group"] = str(player.get("roster_origin", ""))
         player["roster_year"] = NPB_CURRENT_YEAR
     retired_numbers = assign_uniform_numbers(players, team_seed)
+    # 初球○の付け足しだけで、同じシードの他選手まで背番号が変わらないようにする。
+    adjust_team_mid_outfield_first_pitch(domestic_players, master)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
