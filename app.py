@@ -10134,6 +10134,31 @@ def adjust_team_mid_outfield_first_pitch(players: list[dict[str, Any]], master: 
             player["special_abilities"] = selected
 
 
+
+# 2年目野手の肩力差は大卒で再現しやすい。年版・主守備間のばらつきを考慮し、差を埋め切らない。
+TEAM_SECOND_YEAR_COLLEGE_ARM_OFFSET = 3
+
+
+def adjust_team_second_year_college_arm(players: list[dict[str, Any]]) -> None:
+    """球団生成の国内・大卒・プロ2年目（4月1日時点22歳以上）の肩力だけを補正する。"""
+    for player in players:
+        if (
+            player.get("category") != "架空球団用"
+            or player.get("roster_origin") != "domestic"
+            or player.get("role") != "野手"
+            or player.get("npb_years") != 2
+            or player.get("entry_route") != "大卒"
+            or (player.get("age") or 0) < 22
+        ):
+            continue
+        abilities = player["abilities"]
+        arm = ability_numeric_value(abilities, "肩力")
+        if isinstance(arm, int):
+            adjusted = max(1, arm - TEAM_SECOND_YEAR_COLLEGE_ARM_OFFSET)
+            if adjusted < arm:
+                player["abilities"] = {**abilities, "肩力": ability(adjusted)}
+
+
 def generate_team(
     team_seed: int | None = None, team_name: str = "", master: MasterData | None = None,
     profile: TeamProfile | None = None, *, roster_version: str = "v1",
@@ -10352,6 +10377,8 @@ def generate_team(
     retired_numbers = assign_uniform_numbers(players, team_seed)
     # 初球○の付け足しだけで、同じシードの他選手まで背番号が変わらないようにする。
     adjust_team_mid_outfield_first_pitch(domestic_players, master)
+    # 肩力の差だけで番号や、確定済みの送球ランクを変えない。
+    adjust_team_second_year_college_arm(domestic_players)
     # 追加の第2変化球だけで既存の番号順や他の生成結果を変えない。
     adjust_team_young_left_starter_second_pitches(domestic_players)
 
