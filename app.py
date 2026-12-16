@@ -25,7 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
-from generator import tenure_floor, shortstop_tenure, catcher_tenure
+from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -9620,7 +9620,7 @@ def apply_draft_fielder_balance(player: dict[str, Any], seed: int, master: Maste
     return player
 
 
-def generate_player(role: str, category: str, master: MasterData, seed: int | None = None, used_names: set[str] | None = None, apply_age_special_tail: bool = True, apply_individual_age_profile: bool = True, apply_ranked_age_profile: bool = True, apply_pro_year_profile: bool = True, apply_physique: bool = True, include_physique_baseline: bool = False, team_profile: TeamProfile | None = None, accept: Callable[[dict[str, Any]], bool] | None = None, *, team_career: tuple[int, str] | None = None) -> dict[str, Any] | None:
+def generate_player(role: str, category: str, master: MasterData, seed: int | None = None, used_names: set[str] | None = None, apply_age_special_tail: bool = True, apply_individual_age_profile: bool = True, apply_ranked_age_profile: bool = True, apply_pro_year_profile: bool = True, apply_physique: bool = True, include_physique_baseline: bool = False, team_profile: TeamProfile | None = None, accept: Callable[[dict[str, Any]], bool] | None = None, *, team_career: tuple[int, str] | None = None, team_fielder_slot: tuple[int, str, str, str] | None = None) -> dict[str, Any] | None:
     """選手を1人作る。
 
     team_profile: 球団生成モードの戦力・カラー。架空球団用の国内選手にだけ、年齢・選手格・型の重みの倍率として効く。
@@ -9631,6 +9631,13 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
     型・ポジションスタイルが決まった時点でももう1回呼ぶ（stage が "type"）。
     どちらも None のときは乱数の消費順を含めて従来と完全に同じ結果になる。
     """
+    if team_fielder_slot is not None:
+        if role != "野手" or category != "架空球団用" or team_profile is None or team_career is None:
+            raise ValueError("守備枠の指定は球団生成の国内野手に限ります。")
+        if (team_fielder_slot[2] not in ("一塁手", "外野手")
+                or team_fielder_slot[0] not in dict(FICTIONAL_ROSTER_AGE_WEIGHTS)
+                or team_fielder_slot[1] not in PLAYER_CLASSES):
+            raise ValueError("守備枠の条件が不正です。")
     seed = seed if seed is not None else random.SystemRandom().randrange(SEED_MAX)
     rng = random.Random(seed)
     draft_source_type = choose_draft_source_type(rng) if category == "ドラフト候補用" else ""
@@ -9648,10 +9655,14 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
         if team_mode:
             # 重みを変えても weighted_choice の乱数消費は1回で変わらない
             age = weighted_choice(rng, team_profile.age_weight_items(FICTIONAL_ROSTER_AGE_WEIGHTS))
+            if team_fielder_slot is not None:
+                age = team_fielder_slot[0]
         else:
             age = age_for(rng, category, draft_source_type)
         role_class_multipliers = team_profile.player_class_multipliers.get(role) if team_mode else None
         player_class = choose_player_class(rng, category, age, multipliers=role_class_multipliers)
+        if team_fielder_slot is not None:
+            player_class = team_fielder_slot[1]
         career_history = generate_career_history(
             category=category,
             age=age,
@@ -9663,6 +9674,8 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
         )
         nationality = choose_nationality(rng, category)
         roster_origin = determine_roster_origin(category, nationality, seed)
+        if team_fielder_slot is not None and (nationality != "日本" or roster_origin != "domestic"):
+            return None
         if accept is not None and not accept({"stage": "early", "role": role, "age": age, "player_class": player_class, "roster_origin": roster_origin}):
             return None
         foreign_profile = None
@@ -9702,7 +9715,11 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
         else:
             position_weights = [("捕手", 12), ("一塁手", 14), ("二塁手", 14), ("三塁手", 14), ("遊撃手", 16), ("外野手", 30)]
         position = weighted_choice(rng, position_weights)
+        if team_fielder_slot is not None:
+            position = team_fielder_slot[2]
     batting_throwing = generate_batting_throwing(rng, role, position, model_category)
+    if team_fielder_slot is not None:
+        batting_throwing = team_fielder_slot[3]
     if accept is not None and not accept({
         "role": role, "position": position, "batting_throwing": batting_throwing, "age": age,
         "nationality": nationality, "npb_years": roster_context.get("npb_years"),
@@ -10400,6 +10417,70 @@ def adjust_team_catcher_tenure(domestic_players, foreign_players, master, profil
         return
 
 
+def adjust_team_corner_tenure(domestic_players, foreign_players, master, profile, team_seed):
+    """Allocate one mid-career OF / young 1B pair within the existing position slots."""
+    options = [(a, b) for a, b in corner_tenure.candidate_pairs(domestic_players)
+               if b["entry_route"] in dict(team_tenure_routes(b["age"], b["npb_years"], a["player_class"]))
+               and a["entry_route"] in dict(team_tenure_routes(a["age"], a["npb_years"], b["player_class"]))]
+    rng = make_sub_rng(team_seed, "team_corner_tenure_v1")
+    if not options or rng.random() >= 0.85:
+        return
+    existing_names = {p["name"] for p in (*domestic_players, *foreign_players)}
+    existing_seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
+
+    class_weights = team_class_weights_by_age(profile, "野手")
+
+    def redraw(slot, source, names, seeds):
+        age, label = source["age"], slot["player_class"]
+        career = (source["npb_years"], source["entry_route"])
+
+        # Age, class and batting/throwing are inherited from already legal
+        # club slots. Keep the native position-specific ability generator.
+        if not any(k == label and w > 0 for k, w in class_weights.get(age, [])):
+            return None
+        draw = make_sub_rng(team_seed, f"team_corner_tenure_slot_v1:{slot['seed']}:{source['seed']}")
+        for _ in range(24):
+            seed = draw.randrange(SEED_MAX)
+            if seed in seeds:
+                continue
+            p = generate_player("野手", "架空球団用", master, seed=seed, used_names=set(names),
+                                team_profile=profile, team_career=career,
+                                team_fielder_slot=(age, label, slot["position"], slot["batting_throwing"]))
+            if p is None or p["nationality"] != "日本" or p["name"] in names:
+                continue
+            if ((p["age"], p["npb_years"], p["entry_route"]) != (age, *career)
+                    or p["position"] != slot["position"] or p["batting_throwing"] != slot["batting_throwing"]):
+                continue
+            names.add(p["name"])
+            seeds.add(seed)
+            return p
+        return None
+
+    weights = [corner_tenure.pair_weight(pair) for pair in options]
+    for _ in range(2):
+        if not options:
+            return
+        idx = rng.choices(range(len(options)), weights)[0]
+        first, outfield = options.pop(idx)
+        weights.pop(idx)
+        names, seeds = set(existing_names), set(existing_seeds)
+        young_first = redraw(first, outfield, names, seeds)
+        if young_first is None:
+            continue
+        mid_outfield = redraw(outfield, first, names, seeds)
+        if mid_outfield is None:
+            continue
+        # Apply the existing OF-only rule, once, to the new native-position card.
+        adjust_team_mid_outfield_first_pitch([mid_outfield], master)
+        adjust_team_second_year_college_arm([young_first])
+        for old, new in ((first, young_first), (outfield, mid_outfield)):
+            new.update({key: old[key] for key in ("team_seed", "roster_index", "roster_group",
+                                                  "roster_year", "uniform_number")})
+            old.clear()
+            old.update(new)
+        return
+
+
 def adjust_team_shortstop_tenure(domestic_players, team_seed):
     """主守備の総枠を固定して、兼任できる遊撃手の年次配分だけを調整する。"""
     def can_play(player, position):
@@ -10725,6 +10806,7 @@ def _generate_team_once(
     if roster_version == "v1":
         adjust_team_shortstop_tenure(domestic_players, team_seed)
         adjust_team_catcher_tenure(domestic_players, foreign_players, master, profile, team_seed)
+        adjust_team_corner_tenure(domestic_players, foreign_players, master, profile, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
