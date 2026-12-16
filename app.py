@@ -25,7 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
-from generator import tenure_floor, shortstop_tenure
+from generator import tenure_floor, shortstop_tenure, catcher_tenure
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -10332,6 +10332,74 @@ def adjust_team_tenure_minimums(
         raise tenure_floor.TenureMinimumError("年数別の最低人数を満たしません。")
 
 
+def adjust_team_catcher_tenure(domestic_players, foreign_players, master, profile, team_seed):
+    """Redraw one pair of native position slots; keep their combined ages and careers."""
+    options = [(c, p) for c, p in catcher_tenure.candidate_pairs(domestic_players)
+               if p["entry_route"] in dict(team_tenure_routes(p["age"], p["npb_years"], c["player_class"]))
+               and c["entry_route"] in dict(team_tenure_routes(c["age"], c["npb_years"], p["player_class"]))]
+    rng = make_sub_rng(team_seed, "team_catcher_tenure_v1")
+    if not options or rng.random() >= 0.95:
+        return
+    names = {p["name"] for p in (*domestic_players, *foreign_players)}
+    seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
+
+    def redraw(slot, career_source):
+        age, label = career_source["age"], slot["player_class"]
+        career = (career_source["npb_years"], career_source["entry_route"])
+        if career[1] not in dict(team_tenure_routes(age, career[0], label)):
+            return None
+
+        def accept(info):
+            if (info.get("roster_origin") != "domestic" or info.get("age") != age
+                    or info.get("player_class") != label):
+                return False
+            if info.get("stage") in ("early", "type"):
+                return True
+            return (info.get("nationality") == "日本" and info.get("position") == slot["position"]
+                    and info.get("batting_throwing") == slot["batting_throwing"])
+
+        draw = make_sub_rng(team_seed, f"team_catcher_tenure_slot_v1:{slot['seed']}:{career_source['seed']}")
+        for _ in range(1500):
+            seed = draw.randrange(SEED_MAX)
+            if seed in seeds:
+                continue
+            p = generate_player("野手", "架空球団用", master, seed=seed, used_names=set(names),
+                                team_profile=profile, accept=accept, team_career=career)
+            if p is None or p["nationality"] != "日本" or p["name"] in names:
+                continue
+            if ((p["age"], p["npb_years"], p["entry_route"]) != (age, *career)
+                    or p["position"] != slot["position"] or p["batting_throwing"] != slot["batting_throwing"]):
+                continue
+            names.add(p["name"])
+            seeds.add(seed)
+            return p
+        return None
+
+    weights = [catcher_tenure.pair_weight(pair) for pair in options]
+    initial_names, initial_seeds = set(names), set(seeds)
+    for _ in range(2):
+        if not options:
+            return
+        idx = rng.choices(range(len(options)), weights)[0]
+        catcher, peer = options.pop(idx)
+        weights.pop(idx)
+        names, seeds = set(initial_names), set(initial_seeds)
+        middle_catcher = redraw(catcher, peer)
+        if middle_catcher is None:
+            continue
+        younger_peer = redraw(peer, catcher)
+        if younger_peer is None:
+            continue
+        # Post-generation: carry over the existing second-year college arm rule.
+        adjust_team_second_year_college_arm([younger_peer])
+        for old, new in ((catcher, middle_catcher), (peer, younger_peer)):
+            new.update({key: old[key] for key in ("team_seed", "roster_index", "roster_group",
+                                                  "roster_year", "uniform_number")})
+            old.clear()
+            old.update(new)
+        return
+
+
 def adjust_team_shortstop_tenure(domestic_players, team_seed):
     """主守備の総枠を固定して、兼任できる遊撃手の年次配分だけを調整する。"""
     def can_play(player, position):
@@ -10656,6 +10724,7 @@ def _generate_team_once(
     adjust_team_mid_right_relief_fork(domestic_players)
     if roster_version == "v1":
         adjust_team_shortstop_tenure(domestic_players, team_seed)
+        adjust_team_catcher_tenure(domestic_players, foreign_players, master, profile, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
