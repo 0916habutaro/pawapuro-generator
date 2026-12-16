@@ -25,7 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
-from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure
+from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -9634,7 +9634,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
     if team_fielder_slot is not None:
         if role != "野手" or category != "架空球団用" or team_profile is None or team_career is None:
             raise ValueError("守備枠の指定は球団生成の国内野手に限ります。")
-        if (team_fielder_slot[2] not in ("一塁手", "外野手")
+        if (team_fielder_slot[2] not in ("一塁手", "二塁手", "三塁手", "遊撃手", "外野手")
                 or team_fielder_slot[0] not in dict(FICTIONAL_ROSTER_AGE_WEIGHTS)
                 or team_fielder_slot[1] not in PLAYER_CLASSES):
             raise ValueError("守備枠の条件が不正です。")
@@ -10481,6 +10481,72 @@ def adjust_team_corner_tenure(domestic_players, foreign_players, master, profile
         return
 
 
+def adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed):
+    """Generate a year-two HS card natively in an existing shortstop slot."""
+    aging, same_year = highschool_shortstop.candidate_pairs(domestic_players)
+    if not aging and not same_year:
+        return
+    class_weights = team_class_weights_by_age(profile, "野手")
+
+    def legal(source):
+        return (any(k == source["player_class"] and w > 0 for k, w in class_weights.get(source["age"], []))
+                and source["entry_route"] in dict(team_tenure_routes(
+                    source["age"], source["npb_years"], source["player_class"])))
+
+    aging = [(p, q) for p, q in aging if legal(p) and legal(q)]
+    same_year = [(p, q) for p, q in same_year if legal(p) and legal(q)]
+    options = aging or same_year
+    rng = make_sub_rng(team_seed, "team_highschool_shortstop_v1")
+    # Protect existing non-HS year-two depth if the only option is a within-year swap.
+    if not options or rng.random() >= (0.84 if aging else 0.28):
+        return
+    old_names = {p["name"] for p in (*domestic_players, *foreign_players)}
+    old_seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
+
+    def redraw(slot, source, names, seeds):
+        contract = source["npb_years"], source["entry_route"]
+        spec = source["age"], source["player_class"], slot["position"], slot["batting_throwing"]
+        draw = make_sub_rng(team_seed, f"team_highschool_shortstop_slot_v1:{slot['seed']}:{source['seed']}")
+        for _ in range(24):
+            seed = draw.randrange(SEED_MAX)
+            if seed in seeds:
+                continue
+            p = generate_player("野手", "架空球団用", master, seed=seed, used_names=set(names),
+                                team_profile=profile, team_career=contract, team_fielder_slot=spec)
+            if p is None or p["nationality"] != "日本" or p["name"] in names:
+                continue
+            if tuple(p[k] for k in ("age", "player_class", "position", "batting_throwing")) != spec:
+                continue
+            if (p["npb_years"], p["entry_route"]) != contract:
+                continue
+            names.add(p["name"])
+            seeds.add(seed)
+            return p
+        return None
+
+    weights = [highschool_shortstop.pair_weight(pair) for pair in options]
+    for _ in range(2):
+        if not options:
+            return
+        idx = rng.choices(range(len(options)), weights)[0]
+        peer, shortstop = options.pop(idx)
+        weights.pop(idx)
+        names, seeds = set(old_names), set(old_seeds)
+        hs_shortstop = redraw(shortstop, peer, names, seeds)
+        if hs_shortstop is None:
+            continue
+        mature_peer = redraw(peer, shortstop, names, seeds)
+        if mature_peer is None:
+            continue
+        adjust_team_second_year_college_arm([mature_peer])
+        for old, new in ((shortstop, hs_shortstop), (peer, mature_peer)):
+            new.update({key: old[key] for key in ("team_seed", "roster_index", "roster_group",
+                                                  "roster_year", "uniform_number")})
+            old.clear()
+            old.update(new)
+        return
+
+
 def adjust_team_shortstop_tenure(domestic_players, team_seed):
     """主守備の総枠を固定して、兼任できる遊撃手の年次配分だけを調整する。"""
     def can_play(player, position):
@@ -10807,6 +10873,7 @@ def _generate_team_once(
         adjust_team_shortstop_tenure(domestic_players, team_seed)
         adjust_team_catcher_tenure(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_corner_tenure(domestic_players, foreign_players, master, profile, team_seed)
+        adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
