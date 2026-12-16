@@ -25,6 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
+from generator import tenure_floor
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -1711,6 +1712,20 @@ def generate_career_history(
     entry_age_candidates = entry_ages(entry_route)
     pro_entry_age = int(weighted_choice(rng, entry_age_candidates))
     return {"entry_route": entry_route, "pro_entry_age": pro_entry_age, "pro_years": age - pro_entry_age + 1}
+
+
+def team_tenure_routes(age: int, years: int, player_class: str) -> list[tuple[str, float]]:
+    """球団生成で正の重みを持つ入団経路・入団年齢だけを候補とする。"""
+    if years < 1 or (player_class == "若手素材型" and years > FICTIONAL_YOUNG_MATERIAL_MAX_PRO_YEARS):
+        return []
+    entry_age = age - years + 1
+    choices = []
+    for route, route_weight in fictional_entry_route_weights_for_age(age):
+        weights = TEAM_INDEPENDENT_ENTRY_AGE_WEIGHTS if route == "独立・クラブ" else FICTIONAL_ENTRY_AGE_WEIGHTS[route]
+        weight = dict(weights).get(entry_age, 0)
+        if weight > 0 and route_weight > 0:
+            choices.append((route, route_weight * weight / sum(w for _, w in weights)))
+    return choices
 
 
 def pitcher_speed_value(abilities: dict[str, Any]) -> int | None:
@@ -9605,7 +9620,7 @@ def apply_draft_fielder_balance(player: dict[str, Any], seed: int, master: Maste
     return player
 
 
-def generate_player(role: str, category: str, master: MasterData, seed: int | None = None, used_names: set[str] | None = None, apply_age_special_tail: bool = True, apply_individual_age_profile: bool = True, apply_ranked_age_profile: bool = True, apply_pro_year_profile: bool = True, apply_physique: bool = True, include_physique_baseline: bool = False, team_profile: TeamProfile | None = None, accept: Callable[[dict[str, Any]], bool] | None = None) -> dict[str, Any] | None:
+def generate_player(role: str, category: str, master: MasterData, seed: int | None = None, used_names: set[str] | None = None, apply_age_special_tail: bool = True, apply_individual_age_profile: bool = True, apply_ranked_age_profile: bool = True, apply_pro_year_profile: bool = True, apply_physique: bool = True, include_physique_baseline: bool = False, team_profile: TeamProfile | None = None, accept: Callable[[dict[str, Any]], bool] | None = None, *, team_career: tuple[int, str] | None = None) -> dict[str, Any] | None:
     """選手を1人作る。
 
     team_profile: 球団生成モードの戦力・カラー。架空球団用の国内選手にだけ、年齢・選手格・型の重みの倍率として効く。
@@ -9662,6 +9677,11 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
             model_category = "助っ人外国人用"
             foreign_profile = generate_foreign_profile(rng, category, display_nationality=nationality, used_names=used_names)
         else:
+            if team_mode and nationality == "日本" and team_career is not None:
+                years, route = team_career
+                if route not in dict(team_tenure_routes(age, years, player_class)):
+                    raise ValueError("年齢・選手格と矛盾する球団生成の入団経歴です。")
+                career_history = {"entry_route": route, "pro_entry_age": age - years + 1, "pro_years": years}
             roster_context = domestic_roster_context(career_history)
             if nationality != "日本":
                 foreign_profile = generate_foreign_profile(rng, category, display_nationality=nationality, used_names=used_names)
@@ -10240,9 +10260,66 @@ def adjust_team_second_year_college_arm(players: list[dict[str, Any]]) -> None:
                 player["abilities"] = {**abilities, "肩力": ability(adjusted)}
 
 
+def adjust_team_tenure_minimums(
+    domestic_players: list[dict[str, Any]], foreign_players: list[dict[str, Any]],
+    master: MasterData, profile: TeamProfile, team_seed: int,
+) -> None:
+    """外国人は数えず、不足のある球団だけ年齢・編成を固定したまま調整する。"""
+    rng = make_sub_rng(team_seed, "team_tenure_minimum_v1")
+
+    def choices(player: dict[str, Any], year: int) -> tuple[str, float] | None:
+        old_year, old_route = player["npb_years"], player["entry_route"]
+        if year == old_year:
+            return old_route, 0
+        routes = dict(team_tenure_routes(player["age"], year, player["player_class"]))
+        if not routes:
+            return None
+        route = old_route if old_route in routes else max(routes, key=routes.__getitem__)
+        # 変更人数をまず抑え、次いで経路変更・大きな年数移動・稀な組み合わせを避ける。
+        cost = (10_000 + (route != old_route) * 65 + abs(year - old_year) * 10
+                + min(35, 6 / routes[route]) + rng.random())
+        return route, cost
+
+    changes = tenure_floor.plan_tenure_adjustments(domestic_players, choices)
+    if not changes:
+        return
+    used = {str(p["name"]) for p in foreign_players}
+    keys = ("entry_route", "pro_entry_age", "pro_years", "npb_years", "npb_first_entry_year",
+            "npb_stint_start_year", "abilities", "special_abilities", "breaking_balls")
+    for index, player in enumerate(domestic_players):
+        if index in changes:
+            # 年数連動の能力を先に再計算。編成・名前・採用時に付与した背番号は維持。
+            career = changes[index]
+            rebuilt = generate_player(
+                player["role"], "架空球団用", master, seed=int(player["seed"]), used_names=set(used),
+                team_profile=profile, team_career=career,
+            )
+            if (rebuilt is None or (rebuilt["npb_years"], rebuilt["entry_route"]) != career
+                    or any(player.get(k) != value for k, value in rebuilt.items() if k not in keys)):
+                raise tenure_floor.TenureMinimumError("編成を維持したまま年数を再計算できません。")
+            player.update({key: rebuilt[key] for key in keys})
+        used.add(str(player["name"]))
+    if tenure_floor.tenure_shortfall(domestic_players):
+        raise tenure_floor.TenureMinimumError("年数別の最低人数を満たしません。")
+
+
 def generate_team(
     team_seed: int | None = None, team_name: str = "", master: MasterData | None = None,
     profile: TeamProfile | None = None, *, roster_version: str = "v1",
+) -> dict[str, Any]:
+    """最低人数を満たす支配下ロスターを生成する。外国人・編成目標は再抽選しない。"""
+    team_seed = int(team_seed) if team_seed is not None else random.SystemRandom().randrange(SEED_MAX)
+    for attempt in range(8):
+        try:
+            return _generate_team_once(team_seed, team_name, master, profile, roster_version, attempt)
+        except tenure_floor.TenureMinimumError:
+            if attempt == 7:
+                raise
+
+
+def _generate_team_once(
+    team_seed: int, team_name: str, master: MasterData | None,
+    profile: TeamProfile | None, roster_version: str, attempt: int,
 ) -> dict[str, Any]:
     """実在NPB球団に近い人数構成の1球団分（支配下ロスター）を作る。
 
@@ -10253,7 +10330,6 @@ def generate_team(
         raise ValueError(f"未対応の球団生成方式です: {roster_version}")
     started = time.perf_counter()
     master = master or load_master_data()
-    team_seed = int(team_seed) if team_seed is not None else random.SystemRandom().randrange(SEED_MAX)
     targets = build_team_targets(team_seed)
     profile = profile or build_team_profile(team_seed)
     used_names: set[str] = set()
@@ -10303,7 +10379,8 @@ def generate_team(
     # 4. 国内の選手を、作りにくい条件から順に棄却サンプリングで作る
     slots = [TeamSlot("野手", position) for position in POSITIONS["野手"] for _ in range(fielder_slots[position])]
     slots += [TeamSlot("投手", group) for group in ("先発", "救援") for _ in range(pitcher_slots[group])]
-    seed_rng = make_sub_rng(team_seed, TEAM_MODE_DOMESTIC_NAMESPACE)
+    namespace = TEAM_MODE_DOMESTIC_NAMESPACE if attempt == 0 else f"{TEAM_MODE_DOMESTIC_NAMESPACE}:tenure:{attempt}"
+    seed_rng = make_sub_rng(team_seed, namespace)
     age_remaining = dict(age_targets)
     ss_goal = 0
     if roster_version == "young_ss_v2":
@@ -10456,6 +10533,7 @@ def generate_team(
         player["roster_group"] = str(player.get("roster_origin", ""))
         player["roster_year"] = NPB_CURRENT_YEAR
     retired_numbers = assign_uniform_numbers(players, team_seed)
+    adjust_team_tenure_minimums(domestic_players, foreign_players, master, profile, team_seed)
     # 初球○の付け足しだけで、同じシードの他選手まで背番号が変わらないようにする。
     adjust_team_mid_outfield_first_pitch(domestic_players, master)
     # 肩力の差だけで番号や、確定済みの送球ランクを変えない。

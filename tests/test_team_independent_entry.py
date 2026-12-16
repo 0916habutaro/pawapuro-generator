@@ -51,6 +51,8 @@ def test_team_entry_age_cannot_exceed_current_age_or_remove_class_limit():
 
 
 def test_team_b04_does_not_change_roster_selection_or_core_abilities(monkeypatch):
+    # B04単体の差を測る。編成後の年数別下限は専用テストで検証する。
+    monkeypatch.setattr(app, "adjust_team_tenure_minimums", lambda *_args: None)
     master = app.load_master_data()
     seed = 20280801
     after = app.generate_team(seed, master=master)
