@@ -8626,6 +8626,41 @@ def adjust_team_young_right_starter_h_sinker(players: list[dict[str, Any]]) -> N
             p["breaking_balls"][index] = {**ball, "name": weighted_choice(rng, alternatives)}
 
 
+
+TEAM_MID_RIGHT_RELIEF_FORK_NAMESPACE = "team_mid_right_relief_fork_v1"
+# 4〜7年目の右救援では154 km/h以上でフォーク不足が大きい。
+# 過多側のVスライダーだけ、同じ方向の名前の重みをフォークへ移す。SFFは維持する。
+TEAM_MID_RIGHT_RELIEF_FORK_TRANSFER = {"Vスライダー": 0.35}
+
+
+def adjust_team_mid_right_relief_fork(players: list[dict[str, Any]]) -> None:
+    """球団生成の右救援で、第1のフォーク方向の球種名だけを調整する。"""
+    fork = BREAKING_BY_NAME["フォーク"]
+    for p in players:
+        years = p.get("npb_years")
+        if (p.get("category") != "架空球団用" or p.get("roster_origin") != "domestic"
+                or p.get("role") != "投手" or p.get("position") not in ("中継ぎ", "抑え")
+                or not str(p.get("batting_throwing", "")).startswith("右投")
+                or not isinstance(years, int) or not 4 <= years <= 7):
+            continue
+        speed = pitcher_speed_value(p["abilities"])
+        if speed is None or speed < 154:
+            continue
+        balls = p["breaking_balls"]
+        # B03で確定した第2球種はそのまま。第2にフォークがあれば同名重複を避ける。
+        if any(ball["name"] == "フォーク" for ball in balls):
+            continue
+        for i, ball in enumerate(balls):
+            if ball.get("kind") != "breaking" or ball.get("is_second_pitch") or ball.get("direction_code") != "3":
+                continue
+            share = TEAM_MID_RIGHT_RELIEF_FORK_TRANSFER.get(ball["name"], 0.0)
+            if (share and fork["min_movement"] <= pitch_movement(ball) <= fork["max_movement"]
+                    and make_sub_rng(int(p["seed"]), TEAM_MID_RIGHT_RELIEF_FORK_NAMESPACE).random() < share):
+                p["breaking_balls"] = list(balls)
+                p["breaking_balls"][i] = {**ball, "name": "フォーク"}
+            break
+
+
 def fictional_movement_by_quality(rng: random.Random, breaking_balls: list[dict[str, Any]], role: str, control: float, stamina: float,
                                   protect_finisher: bool = False, speed: float | None = None) -> list[dict[str, Any]]:
     """投手の良し悪し（コントロール・スタミナ）と球種数・球速に合わせて、変化球の総変化量を最大3段階増減する。種類・数・方向は変えない。
@@ -10428,6 +10463,7 @@ def generate_team(
     # 追加の第2変化球だけで既存の番号順や他の生成結果を変えない。
     adjust_team_young_left_starter_second_pitches(domestic_players)
     adjust_team_young_right_starter_h_sinker(domestic_players)
+    adjust_team_mid_right_relief_fork(domestic_players)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
