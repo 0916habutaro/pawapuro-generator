@@ -25,7 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
-from generator import tenure_floor
+from generator import tenure_floor, shortstop_tenure
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -10281,6 +10281,32 @@ def adjust_team_tenure_minimums(
         return route, cost
 
     changes = tenure_floor.plan_tenure_adjustments(domestic_players, choices)
+    optional = tenure_floor.plan_second_year_smoothing(
+        domestic_players, changes,
+        lambda p: dict(team_tenure_routes(p["age"], 2, p["player_class"])).get(p["entry_route"], 0),
+        make_sub_rng(team_seed, "team_second_year_smoothing_v1"),
+    ) if changes else {}
+    optional.update(tenure_floor.plan_first_year_smoothing(
+        domestic_players, {**changes, **optional},
+        lambda p, years: dict(team_tenure_routes(p["age"], years, p["player_class"])),
+        make_sub_rng(team_seed, "team_first_year_smoothing_v1"),
+    ))
+    optional.update(tenure_floor.plan_third_sixth_year_smoothing(
+        domestic_players, {**changes, **optional},
+        lambda p, years: dict(team_tenure_routes(p["age"], years, p["player_class"])).get(p["entry_route"], 0),
+        make_sub_rng(team_seed, "team_third_sixth_year_smoothing_v1"),
+    ))
+    optional.update(tenure_floor.plan_veteran_tenure_smoothing(
+        domestic_players, {**changes, **optional},
+        lambda p, years: dict(team_tenure_routes(p["age"], years, p["player_class"])).get(p["entry_route"], 0),
+        make_sub_rng(team_seed, "team_veteran_tenure_smoothing_v1"),
+    ))
+    optional.update(tenure_floor.plan_second_year_floor_spread(
+        domestic_players, {**changes, **optional},
+        lambda p: dict(team_tenure_routes(p["age"], 2, p["player_class"])).get(p["entry_route"], 0),
+        make_sub_rng(team_seed, "team_second_year_floor_spread_v1"),
+    ))
+    changes.update(optional)
     if not changes:
         return
     used = {str(p["name"]) for p in foreign_players}
@@ -10296,11 +10322,76 @@ def adjust_team_tenure_minimums(
             )
             if (rebuilt is None or (rebuilt["npb_years"], rebuilt["entry_route"]) != career
                     or any(player.get(k) != value for k, value in rebuilt.items() if k not in keys)):
-                raise tenure_floor.TenureMinimumError("編成を維持したまま年数を再計算できません。")
-            player.update({key: rebuilt[key] for key in keys})
+                if index not in optional:
+                    raise tenure_floor.TenureMinimumError("編成を維持したまま年数を再計算できません。")
+            else:
+                player.update({key: rebuilt[key] for key in keys})
         used.add(str(player["name"]))
     if tenure_floor.tenure_shortfall(domestic_players):
         raise tenure_floor.TenureMinimumError("年数別の最低人数を満たしません。")
+
+
+def adjust_team_shortstop_tenure(domestic_players, team_seed):
+    """主守備の総枠を固定して、兼任できる遊撃手の年次配分だけを調整する。"""
+    def can_play(player, position):
+        if not player["batting_throwing"].startswith("右投"):
+            return False
+        sub = {s["position"]: s["aptitude"] for s in player["sub_positions"]}
+        established = sub.get(position) in shortstop_tenure.PLAYABLE
+        if not established:
+            if position != "遊撃手" or len(sub) >= 4:
+                return False
+            if player["position"] == "外野手" and not any(
+                sub.get(p) in ("○", "◎") for p in ("二塁手", "三塁手")
+            ):
+                return False
+        limits = {
+            "遊撃手": {"走力": 55, "肩力": 54, "守備力": 42, "捕球": 38},
+            "二塁手": {"走力": 50, "守備力": 45, "捕球": 45},
+            "三塁手": {"肩力": 55},
+            "外野手": {},
+        }
+        if position == "外野手" and not any(
+            (ability_numeric_value(player["abilities"], key) or 0) >= 50
+            for key in ("走力", "肩力")
+        ):
+            return False
+        return all((ability_numeric_value(player["abilities"], key) or 0) >= minimum
+                   for key, minimum in limits[position].items())
+
+    def apply_pair(i, j):
+        young, veteran = domestic_players[i], domestic_players[j]
+        new_positions = (veteran["position"], young["position"])
+        for player, position in zip((young, veteran), new_positions):
+            style_rng = make_sub_rng(int(player["seed"]), f"team_shortstop_tenure_style_v1:{position}")
+            style = choose_position_style(style_rng, "野手", position, player["archetype"])
+            if style == "守備走塁遊撃手" and not all(
+                (ability_numeric_value(player["abilities"], k) or 0) >= v
+                for k, v in (("肩力", 58), ("守備力", 52), ("捕球", 45))
+            ):
+                style = "平均型遊撃手"
+            shortstop_tenure.exchange_main_and_sub(player, position, style)
+
+    rng = make_sub_rng(team_seed, "team_shortstop_tenure_v1")
+    for i, j in shortstop_tenure.plan_shortstop_tenure_swaps(domestic_players, can_play, rng):
+        apply_pair(i, j)
+
+    # この追加配分は専用乱数だけを使う。既存候補・球団枠・投手・背番号を引き直さない。
+    def can_play_extra(player, position):
+        if can_play(player, position):
+            return True
+        # 主外野手に内野のサブが無い場合は、走力・肩力・守備・捕球の条件を厳しくする。
+        # 交換相手には外野の既存適性が引き続き必要。
+        if (position != "遊撃手" or player["position"] != "外野手"
+                or not player["batting_throwing"].startswith("右投")
+                or len(player["sub_positions"]) >= 4):
+            return False
+        return all((ability_numeric_value(player["abilities"], k) or 0) >= threshold
+                   for k, threshold in (("走力", 62), ("肩力", 62), ("守備力", 48), ("捕球", 42)))
+
+    extra_rng = make_sub_rng(team_seed, "team_shortstop_slot_isolated_v1")
+    for i, j in shortstop_tenure.plan_additional_shortstop_slots(domestic_players, can_play_extra, extra_rng):
+        apply_pair(i, j)
 
 
 def generate_team(
@@ -10542,6 +10633,8 @@ def _generate_team_once(
     adjust_team_young_left_starter_second_pitches(domestic_players)
     adjust_team_young_right_starter_h_sinker(domestic_players)
     adjust_team_mid_right_relief_fork(domestic_players)
+    if roster_version == "v1":
+        adjust_team_shortstop_tenure(domestic_players, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
