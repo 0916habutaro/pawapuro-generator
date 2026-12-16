@@ -10481,6 +10481,57 @@ def adjust_team_corner_tenure(domestic_players, foreign_players, master, profile
         return
 
 
+TEAM_SOCIETY_2B_SAME_TENURE_RATES = {6: 0.60, 7: 0.45}
+
+
+def draw_team_same_tenure_society_second_base(candidate, master, profile, team_seed, used_names):
+    """Draw a native second baseman with the same tenure and a plausible society debut."""
+    year = candidate["npb_years"]
+    rate = TEAM_SOCIETY_2B_SAME_TENURE_RATES.get(year, 0.0)
+    if (not rate or not tenure_floor.is_counted(candidate) or candidate["role"] != "野手"
+            or candidate["position"] != "二塁手" or candidate["entry_route"] != "大卒"
+            or not candidate["batting_throwing"].startswith("右投")
+            or candidate["pro_entry_age"] != 23):
+        return None
+    # 29→30 in year seven would shift the team's prescribed age band.
+    age = candidate["age"] + (year == 6)
+    entry_age = age - year + 1
+    label = candidate["player_class"]
+    if (age_band_of(age) != age_band_of(candidate["age"])
+            or not any(k == label and w > 0 for k, w in team_class_weights_by_age(profile, "野手").get(age, []))
+            or "社会人" not in dict(team_tenure_routes(age, year, label))):
+        return None
+    rng = make_sub_rng(team_seed, f"team_society_2b_same_tenure_v1:{year}:{candidate['seed']}")
+    if rng.random() >= rate:
+        return None
+    alternative = generate_player(
+        "野手", "架空球団用", master, seed=candidate["seed"], used_names=set(used_names),
+        team_profile=profile, team_career=(year, "社会人"),
+        team_fielder_slot=(age, label, "二塁手", candidate["batting_throwing"]),
+    )
+    fixed = ("seed", "name", "role", "position", "nationality", "roster_origin", "npb_years",
+             "player_class", "batting_throwing", "archetype", "position_style")
+    if (alternative is not None and (alternative["entry_route"], alternative["age"],
+                                    alternative["pro_entry_age"]) == ("社会人", age, entry_age)
+            and all(alternative[k] == candidate[k] for k in fixed)):
+        return alternative
+    return None
+
+
+def finalize_team_same_tenure_society_second_base(players, proposals):
+    """Accept at most one candidate per exact tenure, leaving all other cards untouched."""
+    covered = {p["npb_years"] for p in players if p["position"] == "二塁手"
+               and tenure_floor.is_counted(p) and p["entry_route"] == "社会人"}
+    for index, old, new in proposals:
+        year = old["npb_years"]
+        slot = players[index]
+        if (year in covered or int(slot["uniform_number"]) <= 10
+                or any(slot.get(k) != v for k, v in old.items())):
+            continue
+        slot.update(new)
+        covered.add(year)
+
+
 def adjust_team_mid_college_second_base(domestic_players, foreign_players, master, profile, team_seed):
     """Allocate an eligible college third baseman to an existing second-base slot."""
     options = college_second_base.candidate_pairs(domestic_players)
@@ -10769,6 +10820,7 @@ def _generate_team_once(
     name_retries = 0  # 同じ名前の選手が出て作り直した回数（日本人の名前_改修指示.md 2-1 の判定に使う）
     domestic_players: list[dict[str, Any]] = []
     lookahead: dict[str, Any] = {"cells": None}
+    society_second_base_proposals = []
 
     def class_demands() -> dict[tuple[str, str], int]:
         return {(role, label): count for role, values in class_remaining.items() for label, count in values.items()}
@@ -10903,6 +10955,10 @@ def _generate_team_once(
             raise RuntimeError(f"球団の{slot.group}を生成できませんでした。")
         if chosen_level:
             relaxed[chosen_level] += 1
+        if roster_version == "v1" and slot.group == "二塁手":
+            proposal = draw_team_same_tenure_society_second_base(chosen, master, profile, team_seed, used_names)
+            if proposal is not None:
+                society_second_base_proposals.append((len(domestic_players), chosen.copy(), proposal))
         used_names.add(str(chosen["name"]))
         band = age_band_of(int(chosen.get("age") or 0))
         age_remaining[band] = age_remaining.get(band, 0) - 1
@@ -10943,6 +10999,8 @@ def _generate_team_once(
         adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed, year=1)
         adjust_team_mid_college_second_base(domestic_players, foreign_players, master, profile, team_seed)
+        if society_second_base_proposals:
+            finalize_team_same_tenure_society_second_base(domestic_players, society_second_base_proposals)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
