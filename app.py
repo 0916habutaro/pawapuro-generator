@@ -8580,6 +8580,52 @@ def adjust_team_young_left_starter_second_pitches(players: list[dict[str, Any]])
         )
 
 
+
+FICTIONAL_YOUNG_RIGHT_STARTER_H_SINKER_NAMESPACE = "fictional_young_right_starter_h_sinker_v1"
+FICTIONAL_YOUNG_RIGHT_STARTER_H_SINKER_WEIGHT = 0.50
+
+
+def adjust_team_young_right_starter_h_sinker(players: list[dict[str, Any]]) -> None:
+    """球団生成の国内右先発・NPB1〜3年目で、第一Hシンカーの抽選重みだけを弱める。"""
+    table = FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE if FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE is not None else load_fictional_pitch_type_speed()
+    if not table:
+        return
+    for p in players:
+        years = p.get("npb_years")
+        hand = str(p.get("batting_throwing", ""))
+        if (p.get("category") != "架空球団用" or p.get("roster_origin") != "domestic"
+                or p.get("role") != "投手" or p.get("position") != "先発" or not hand.startswith("右投")
+                or not isinstance(years, int) or not 1 <= years <= 3):
+            continue
+        balls = p["breaking_balls"]
+        index = next((i for i, b in enumerate(balls) if b.get("kind") == "breaking"
+                      and not b.get("is_second_pitch") and b.get("direction_code") == "4"
+                      and b.get("name") == "Hシンカー"), None)
+        if index is None:
+            continue
+        speed = pitcher_speed_value(p["abilities"])
+        if speed is None:
+            continue
+        ball = balls[index]
+        x = pitch_type_speed_x(table, speed, "右投")
+        items = pitch_type_name_weights(table, "右投", "4", pitch_movement(ball), x, hand)
+        others_held = {str(b["name"]) for i, b in enumerate(balls) if i != index}
+        alternatives = [(name, weight) for name, weight in items if name != "Hシンカー" and name not in others_held]
+        weight_h = dict(items).get("Hシンカー", 0.0)
+        if not alternatives or not weight_h:
+            continue
+        # 既存当選だけを落とす最小変更。Hの重みを w 倍にしたとき、
+        # 元の H 当選から外れる割合は (1-w)*他の総重み/(w*Hの重み+他の総重み)。
+        rest = sum(weight for _name, weight in alternatives)
+        w = FICTIONAL_YOUNG_RIGHT_STARTER_H_SINKER_WEIGHT
+        chance = (1.0 - w) * rest / (w * weight_h + rest)
+        rng = make_sub_rng(int(p["seed"]), FICTIONAL_YOUNG_RIGHT_STARTER_H_SINKER_NAMESPACE)
+        if rng.random() < chance:
+            # 同方向・同変化量の名前に限り、第2球種や乱数列、背番号は変えない。
+            p["breaking_balls"] = list(balls)
+            p["breaking_balls"][index] = {**ball, "name": weighted_choice(rng, alternatives)}
+
+
 def fictional_movement_by_quality(rng: random.Random, breaking_balls: list[dict[str, Any]], role: str, control: float, stamina: float,
                                   protect_finisher: bool = False, speed: float | None = None) -> list[dict[str, Any]]:
     """投手の良し悪し（コントロール・スタミナ）と球種数・球速に合わせて、変化球の総変化量を最大3段階増減する。種類・数・方向は変えない。
@@ -10381,6 +10427,7 @@ def generate_team(
     adjust_team_second_year_college_arm(domestic_players)
     # 追加の第2変化球だけで既存の番号順や他の生成結果を変えない。
     adjust_team_young_left_starter_second_pitches(domestic_players)
+    adjust_team_young_right_starter_h_sinker(domestic_players)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
