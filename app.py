@@ -9705,6 +9705,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
     batting_throwing = generate_batting_throwing(rng, role, position, model_category)
     if accept is not None and not accept({
         "role": role, "position": position, "batting_throwing": batting_throwing, "age": age,
+        "nationality": nationality, "npb_years": roster_context.get("npb_years"),
         "roster_origin": roster_context.get("roster_origin"), "player_class": player_class, **pitcher_aptitudes,
     }):
         return None
@@ -10466,6 +10467,7 @@ def _generate_team_once(
     type_goal = {key: round_expected_counts(type_expected[key], type_counts[key], type_rng) for key in type_counts}
     natural_type = {key: {label: value / sum(values.values()) for label, value in values.items()} if values else {} for key, values in type_expected.items()}
     accept_rng = make_sub_rng(team_seed, TEAM_MODE_CLASS_ACCEPT_NAMESPACE)
+    pitch_slot_rng = make_sub_rng(team_seed, f"team_pitcher_role_preference_v1:{attempt}")
 
     # 4. 国内の選手を、作りにくい条件から順に棄却サンプリングで作る
     slots = [TeamSlot("野手", position) for position in POSITIONS["野手"] for _ in range(fielder_slots[position])]
@@ -10522,6 +10524,25 @@ def _generate_team_once(
                 return False
         if level < TEAM_MODE_RELAX_AGE and age_remaining.get(age_band_of(int(info.get("age") or 0)), 0) <= 0:
             return False
+        if (roster_version == "v1" and slot.role == "投手" and not (early or final)
+                and level < TEAM_MODE_RELAX_HAND and info.get("nationality") == "日本"):
+            year = int(info.get("npb_years") or 0)
+            left = str(info.get("batting_throwing", "")).startswith("左投")
+            position = info.get("position")
+            rate = 1.0
+            if position == "先発" and year > 0:
+                if not left and 8 <= year <= 10:
+                    rate = 0.75
+                elif not (left and year <= 3):
+                    rate = 0.91
+            elif position == "中継ぎ" and year > 0:
+                if left and year <= 3:
+                    rate = 0.82
+                elif not left and not 8 <= year <= 10:
+                    rate = 0.70
+            if rate < 1 and pitch_slot_rng.random() >= rate:
+                return False
+
         if level < TEAM_MODE_RELAX_HAND and slot.role == "投手" and not early:
             is_left = str(info.get("batting_throwing", "")).startswith("左投")
             # 残りの左投手枠が残りの投手枠と同じなら左投げに、左投手が目標に達したら右投げに限定する
