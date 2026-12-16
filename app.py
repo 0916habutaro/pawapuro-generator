@@ -10481,9 +10481,10 @@ def adjust_team_corner_tenure(domestic_players, foreign_players, master, profile
         return
 
 
-def adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed):
-    """Generate a year-two HS card natively in an existing shortstop slot."""
-    aging, same_year = highschool_shortstop.candidate_pairs(domestic_players)
+def adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed, *, year=2):
+    """Generate a young HS card natively in an existing shortstop slot."""
+    aging, same_year = highschool_shortstop.candidate_pairs(domestic_players, year=year)
+    rng_key = "team_highschool_shortstop" if year == 2 else "team_rookie_highschool_shortstop"
     if not aging and not same_year:
         return
     class_weights = team_class_weights_by_age(profile, "野手")
@@ -10496,9 +10497,10 @@ def adjust_team_highschool_shortstop(domestic_players, foreign_players, master, 
     aging = [(p, q) for p, q in aging if legal(p) and legal(q)]
     same_year = [(p, q) for p, q in same_year if legal(p) and legal(q)]
     options = aging or same_year
-    rng = make_sub_rng(team_seed, "team_highschool_shortstop_v1")
-    # Protect existing non-HS year-two depth if the only option is a within-year swap.
-    if not options or rng.random() >= (0.84 if aging else 0.28):
+    rng = make_sub_rng(team_seed, f"{rng_key}_v1")
+    # A year-two within-year swap remains rare; year one only uses veteran slots.
+    rate = (0.84 if aging else 0.28) if year == 2 else 0.88
+    if not options or rng.random() >= rate:
         return
     old_names = {p["name"] for p in (*domestic_players, *foreign_players)}
     old_seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
@@ -10506,7 +10508,7 @@ def adjust_team_highschool_shortstop(domestic_players, foreign_players, master, 
     def redraw(slot, source, names, seeds):
         contract = source["npb_years"], source["entry_route"]
         spec = source["age"], source["player_class"], slot["position"], slot["batting_throwing"]
-        draw = make_sub_rng(team_seed, f"team_highschool_shortstop_slot_v1:{slot['seed']}:{source['seed']}")
+        draw = make_sub_rng(team_seed, f"{rng_key}_slot_v1:{slot['seed']}:{source['seed']}")
         for _ in range(24):
             seed = draw.randrange(SEED_MAX)
             if seed in seeds:
@@ -10524,7 +10526,7 @@ def adjust_team_highschool_shortstop(domestic_players, foreign_players, master, 
             return p
         return None
 
-    weights = [highschool_shortstop.pair_weight(pair) for pair in options]
+    weights = [highschool_shortstop.pair_weight(pair, year=year) for pair in options]
     for _ in range(2):
         if not options:
             return
@@ -10537,6 +10539,12 @@ def adjust_team_highschool_shortstop(domestic_players, foreign_players, master, 
             continue
         mature_peer = redraw(peer, shortstop, names, seeds)
         if mature_peer is None:
+            continue
+        if year == 1 and not highschool_shortstop.same_low_number_band(peer, shortstop):
+            # When there is another attempt left, prefer reusing an outfield slot
+            # without changing the age distribution of jersey numbers 0 through 10.
+            options = highschool_shortstop.rookie_outfield_retry(options)
+            weights = [highschool_shortstop.pair_weight(pair, year=year) for pair in options]
             continue
         adjust_team_second_year_college_arm([mature_peer])
         for old, new in ((shortstop, hs_shortstop), (peer, mature_peer)):
@@ -10874,6 +10882,7 @@ def _generate_team_once(
         adjust_team_catcher_tenure(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_corner_tenure(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed)
+        adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed, year=1)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
