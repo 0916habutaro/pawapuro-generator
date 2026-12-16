@@ -25,7 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
-from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop
+from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -10481,6 +10481,65 @@ def adjust_team_corner_tenure(domestic_players, foreign_players, master, profile
         return
 
 
+def adjust_team_mid_college_second_base(domestic_players, foreign_players, master, profile, team_seed):
+    """Allocate an eligible college third baseman to an existing second-base slot."""
+    options = college_second_base.candidate_pairs(domestic_players)
+    rng = make_sub_rng(team_seed, "team_mid_college_second_base_v1")
+    if not options or rng.random() >= 0.85:
+        return
+    class_weights = team_class_weights_by_age(profile, "野手")
+
+    def legal(p):
+        return (any(k == p["player_class"] and w > 0 for k, w in class_weights.get(p["age"], []))
+                and p["entry_route"] in dict(team_tenure_routes(p["age"], p["npb_years"], p["player_class"])))
+
+    options = [(second, peer) for second, peer in options if legal(second) and legal(peer)]
+    weights = [college_second_base.pair_weight(pair) for pair in options]
+    old_names = {p["name"] for p in (*domestic_players, *foreign_players)}
+    old_seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
+
+    def redraw(slot, source, names, seeds):
+        career = source["npb_years"], source["entry_route"]
+        spec = source["age"], source["player_class"], slot["position"], slot["batting_throwing"]
+        draw = make_sub_rng(team_seed, f"team_mid_college_second_base_slot_v1:{slot['seed']}:{source['seed']}")
+        for _ in range(24):
+            seed = draw.randrange(SEED_MAX)
+            if seed in seeds:
+                continue
+            new = generate_player("野手", "架空球団用", master, seed=seed, used_names=set(names),
+                                  team_profile=profile, team_career=career, team_fielder_slot=spec)
+            if new is None or new["nationality"] != "日本" or new["name"] in names:
+                continue
+            if tuple(new[k] for k in ("age", "player_class", "position", "batting_throwing")) != spec:
+                continue
+            if (new["npb_years"], new["entry_route"]) != career:
+                continue
+            names.add(new["name"])
+            seeds.add(seed)
+            return new
+        return None
+
+    for _ in range(2):
+        if not options:
+            return
+        idx = rng.choices(range(len(options)), weights)[0]
+        second, peer = options.pop(idx)
+        weights.pop(idx)
+        names, seeds = set(old_names), set(old_seeds)
+        mid_second = redraw(second, peer, names, seeds)
+        if mid_second is None:
+            continue
+        veteran_third = redraw(peer, second, names, seeds)
+        if veteran_third is None:
+            continue
+        for old, new in ((second, mid_second), (peer, veteran_third)):
+            new.update({key: old[key] for key in ("team_seed", "roster_index", "roster_group",
+                                                  "roster_year", "uniform_number")})
+            old.clear()
+            old.update(new)
+        return
+
+
 def adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed, *, year=2):
     """Generate a young HS card natively in an existing shortstop slot."""
     aging, same_year = highschool_shortstop.candidate_pairs(domestic_players, year=year)
@@ -10883,6 +10942,7 @@ def _generate_team_once(
         adjust_team_corner_tenure(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed, year=1)
+        adjust_team_mid_college_second_base(domestic_players, foreign_players, master, profile, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
