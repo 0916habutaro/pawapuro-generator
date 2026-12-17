@@ -25,7 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
-from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield
+from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield, veteran_first_base, veteran_shortstop
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -10551,6 +10551,79 @@ def adjust_team_college_outfield(domestic_players, foreign_players, master, prof
     )
 
 
+def adjust_team_veteran_first_base(domestic_players, foreign_players, master, profile, team_seed, fielder_slots):
+    """Reallocate at most one domestic slot, generating the card natively at 1B."""
+    adjust_team_veteran_native_slot(
+        domestic_players, foreign_players, master, profile, team_seed, fielder_slots,
+        veteran_first_base.options(domestic_players, foreign_players),
+        target=veteran_first_base.FIRST, rng_key="team_veteran_first_base",
+    )
+
+
+def adjust_team_veteran_shortstop(domestic_players, foreign_players, master, profile, team_seed, fielder_slots):
+    """Prefer a native pair that preserves club position counts; allow one bounded fallback."""
+    pairs, singles = veteran_shortstop.options(domestic_players, foreign_players)
+    if adjust_team_native_career_pairs(
+        domestic_players, foreign_players, master, profile, team_seed, pairs,
+        rng_key="team_veteran_shortstop_pair", rate=0.90,
+    ):
+        return
+    rng = make_sub_rng(team_seed, "team_veteran_shortstop_band_order_v1")
+    positions = list(singles)
+    rng.shuffle(positions)
+    for position in positions:
+        if adjust_team_veteran_native_slot(
+            domestic_players, foreign_players, master, profile, team_seed, fielder_slots,
+            singles[position], target=position, rng_key=f"team_veteran_shortstop_{position}",
+            source_floor=3,
+        ):
+            return
+
+
+def adjust_team_veteran_native_slot(domestic_players, foreign_players, master, profile, team_seed,
+                                    fielder_slots, options, *, target, rng_key, source_floor=2):
+    if not options:
+        return False
+    rng = make_sub_rng(team_seed, f"{rng_key}_v1")
+    eligible = [(p, weight) for p, weight in options
+                if p["entry_route"] in dict(team_tenure_routes(p["age"], p["npb_years"], p["player_class"]))
+                and fielder_slots.get(p["position"], 0) > source_floor
+                and rng.random() < weight]
+    if not eligible:
+        return
+    used_names = {p["name"] for p in (*domestic_players, *foreign_players)}
+    used_seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
+
+    while eligible:
+        i = rng.choices(range(len(eligible)), weights=[w for _, w in eligible])[0]
+        old, _ = eligible.pop(i)
+        source = old["position"]
+        career = (old["npb_years"], old["entry_route"])
+        spec = (old["age"], old["player_class"], target, old["batting_throwing"])
+        draw = make_sub_rng(team_seed, f"{rng_key}_slot_v1:{old['seed']}")
+        for _ in range(24):
+            seed = draw.randrange(SEED_MAX)
+            if seed in used_seeds:
+                continue
+            new = generate_player("野手", "架空球団用", master, seed=seed, used_names=set(used_names),
+                                  team_profile=profile, team_career=career, team_fielder_slot=spec)
+            if new is None or not tenure_floor.is_counted(new) or new["name"] in used_names:
+                continue
+            if tuple(new[k] for k in ("age", "player_class", "position", "batting_throwing")) != spec:
+                continue
+            if (new["npb_years"], new["entry_route"]) != career:
+                continue
+            new.update({key: old[key] for key in ("team_seed", "roster_index", "roster_group",
+                                                  "roster_year", "uniform_number")})
+            old.clear()
+            old.update(new)
+            # The decision reallocates a planned domestic slot, not an extra player.
+            fielder_slots[source] -= 1
+            fielder_slots[target] += 1
+            return True
+    return False
+
+
 def adjust_team_native_career_pairs(domestic_players, foreign_players, master, profile, team_seed,
                                     weighted_options, *, rng_key, rate, apply_mid_outfield=False):
     rng = make_sub_rng(team_seed, f"{rng_key}_v1")
@@ -10609,7 +10682,8 @@ def adjust_team_native_career_pairs(domestic_players, foreign_players, master, p
                                                   "roster_year", "uniform_number")})
             old.clear()
             old.update(new)
-        return
+        return True
+    return False
 
 
 def adjust_team_highschool_shortstop(domestic_players, foreign_players, master, profile, team_seed, *, year=2):
@@ -11023,6 +11097,8 @@ def _generate_team_once(
         if society_second_base_proposals:
             finalize_team_same_tenure_society_second_base(domestic_players, society_second_base_proposals)
         adjust_team_college_outfield(domestic_players, foreign_players, master, profile, team_seed)
+        adjust_team_veteran_first_base(domestic_players, foreign_players, master, profile, team_seed, fielder_slots)
+        adjust_team_veteran_shortstop(domestic_players, foreign_players, master, profile, team_seed, fielder_slots)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
