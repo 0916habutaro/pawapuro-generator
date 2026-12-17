@@ -10269,6 +10269,29 @@ def adjust_team_mid_outfield_first_pitch(players: list[dict[str, Any]], master: 
 TEAM_SECOND_YEAR_COLLEGE_ARM_OFFSET = 3
 
 
+def adjust_team_veteran_throwing(players: list[dict[str, Any]]) -> None:
+    """球団のベテラン野手で、元がDの送球だけを一部Cにする。"""
+    for player in players:
+        if (
+            not tenure_floor.is_counted(player) or player.get("role") != "野手"
+            or player.get("category") != "架空球団用" or player.get("position") == "捕手"
+            or (player.get("age") or 0) < 34 or (player.get("npb_years") or 0) < 16
+            or player.get("weakness_profile") == "送球不安"
+        ):
+            continue
+        abilities = player["abilities"]
+        ranks = abilities.get("ranked_specials") or {}
+        if ranks.get("送球") != "送球D":
+            continue
+        arm = ability_numeric_value(abilities, "肩力") or 0
+        fielding = ability_numeric_value(abilities, "守備力") or 0
+        if max(arm, fielding) < 50:
+            continue
+        if make_sub_rng(int(player["seed"]), "team_veteran_throwing_v1").random() >= 0.72:
+            continue
+        player["abilities"] = {**abilities, "ranked_specials": {**ranks, "送球": "送球C"}}
+
+
 def adjust_team_second_year_college_arm(players: list[dict[str, Any]]) -> None:
     """球団生成の国内・大卒・プロ2年目（4月1日時点22歳以上）の肩力だけを補正する。"""
     for player in players:
@@ -11280,6 +11303,7 @@ def _generate_team_once(
         adjust_team_role_years_mix(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_tenure_source_mix(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_seventh_year_fielder(domestic_players, foreign_players, master, profile, team_seed)
+        adjust_team_veteran_throwing(domestic_players)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
