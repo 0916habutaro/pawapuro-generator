@@ -25,7 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
-from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield, veteran_first_base, veteran_shortstop
+from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield, veteran_first_base, veteran_shortstop, mid_position_mix
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -9634,7 +9634,8 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
     if team_fielder_slot is not None:
         if role != "野手" or category != "架空球団用" or team_profile is None or team_career is None:
             raise ValueError("守備枠の指定は球団生成の国内野手に限ります。")
-        if (team_fielder_slot[2] not in ("一塁手", "二塁手", "三塁手", "遊撃手", "外野手")
+        if (team_fielder_slot[2] not in ("捕手", "一塁手", "二塁手", "三塁手", "遊撃手", "外野手")
+                or (team_fielder_slot[2] == "捕手" and not team_fielder_slot[3].startswith("右投"))
                 or team_fielder_slot[0] not in dict(FICTIONAL_ROSTER_AGE_WEIGHTS)
                 or team_fielder_slot[1] not in PLAYER_CLASSES):
             raise ValueError("守備枠の条件が不正です。")
@@ -10624,8 +10625,41 @@ def adjust_team_veteran_native_slot(domestic_players, foreign_players, master, p
     return False
 
 
+def adjust_team_mid_position_mix(domestic_players, foreign_players, master, profile, team_seed, fielder_slots):
+    """Balance college 2B, year-11 OF and the young/year-12 catcher mix."""
+    adjust_team_veteran_native_slot(
+        domestic_players, foreign_players, master, profile, team_seed, fielder_slots,
+        mid_position_mix.college_second_options(domestic_players, foreign_players),
+        target=mid_position_mix.SECOND, rng_key="team_mid_college_second_followup", source_floor=2,
+    )
+    options = mid_position_mix.year11_outfield_options(domestic_players, foreign_players)
+    order = list(options)
+    make_sub_rng(team_seed, "team_year11_outfield_order_v1").shuffle(order)
+    for position in order:
+        if adjust_team_veteran_native_slot(
+            domestic_players, foreign_players, master, profile, team_seed, fielder_slots,
+            options[position], target=position, rng_key=f"team_year11_outfield_{position}", source_floor=8,
+        ):
+            break
+    adjust_team_native_career_pairs(
+        domestic_players, foreign_players, master, profile, team_seed,
+        mid_position_mix.catcher_pair_options(domestic_players),
+        rng_key="team_year12_catcher_pair", rate=0.88, apply_young_college_arm=True,
+    )
+
+
+def adjust_team_third_year_catcher(domestic_players, foreign_players, master, profile, team_seed):
+    """Soft reallocation of one catcher slot without changing team position totals."""
+    adjust_team_native_career_pairs(
+        domestic_players, foreign_players, master, profile, team_seed,
+        mid_position_mix.third_year_catcher_pair_options(domestic_players),
+        rng_key="team_third_year_catcher_pair", rate=0.50, apply_young_college_arm=True,
+    )
+
+
 def adjust_team_native_career_pairs(domestic_players, foreign_players, master, profile, team_seed,
-                                    weighted_options, *, rng_key, rate, apply_mid_outfield=False):
+                                    weighted_options, *, rng_key, rate, apply_mid_outfield=False,
+                                    apply_young_college_arm=False):
     rng = make_sub_rng(team_seed, f"{rng_key}_v1")
     if not weighted_options or rng.random() >= rate:
         return
@@ -10677,6 +10711,8 @@ def adjust_team_native_career_pairs(domestic_players, foreign_players, master, p
             continue
         if apply_mid_outfield:
             adjust_team_mid_outfield_first_pitch([mid_primary], master)
+        if apply_young_college_arm:
+            adjust_team_second_year_college_arm([mid_primary, veteran_secondary])
         for old, new in ((second, mid_primary), (peer, veteran_secondary)):
             new.update({key: old[key] for key in ("team_seed", "roster_index", "roster_group",
                                                   "roster_year", "uniform_number")})
@@ -11099,6 +11135,8 @@ def _generate_team_once(
         adjust_team_college_outfield(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_veteran_first_base(domestic_players, foreign_players, master, profile, team_seed, fielder_slots)
         adjust_team_veteran_shortstop(domestic_players, foreign_players, master, profile, team_seed, fielder_slots)
+        adjust_team_mid_position_mix(domestic_players, foreign_players, master, profile, team_seed, fielder_slots)
+        adjust_team_third_year_catcher(domestic_players, foreign_players, master, profile, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
