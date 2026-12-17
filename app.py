@@ -25,7 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
-from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield, veteran_first_base, veteran_shortstop, mid_position_mix, role_years_mix, tenure_source_mix, seventh_year_fielder
+from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield, veteran_first_base, veteran_shortstop, mid_position_mix, role_years_mix, tenure_source_mix, seventh_year_fielder, starter_year_balance
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -10754,6 +10754,40 @@ def adjust_team_tenure_source_mix(domestic_players, foreign_players, master, pro
         return
 
 
+def adjust_team_starter_year_balance(domestic_players, foreign_players, master, profile, team_seed):
+    """Move one existing starter opportunity from years 4–7 to years 1–3."""
+    left, right = starter_year_balance.options(domestic_players, team_tenure_routes)
+    rng = make_sub_rng(team_seed, "team_starter_year_balance_v1")
+    if not (left or right) or rng.random() >= 0.88:
+        return
+    options = [(plan, 1.0) for plan in left] or right
+    old_names = {p["name"] for p in (*domestic_players, *foreign_players)}
+    old_seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
+    for _ in range(2):
+        if not options:
+            return
+        index = rng.choices(range(len(options)), weights=[weight for _, weight in options])[0]
+        plan, _weight = options.pop(index)
+        names, seeds = set(old_names), set(old_seeds)
+        updates = []
+        for slot, age, year, route in plan:
+            draw = make_sub_rng(team_seed, f"team_starter_year_balance_slot_v1:{slot['seed']}:{age}:{year}:{route}")
+            new = redraw_team_native_slot(
+                slot, master, profile, (year, route), age, slot["player_class"], draw, names, seeds, role="投手",
+            )
+            if new is None:
+                break
+            new.update({key: slot[key] for key in ("team_seed", "roster_index", "roster_group", "roster_year", "uniform_number")})
+            updates.append((slot, new))
+        if len(updates) != len(plan):
+            continue
+        _apply_native_pitcher_slot_adjustments([new for _, new in updates])
+        for old, new in updates:
+            old.clear()
+            old.update(new)
+        return
+
+
 def adjust_team_seventh_year_fielder(domestic_players, foreign_players, master, profile, team_seed):
     """Improve 7th-year youth in a few clubs without redrawing 5th-year or older-age cards."""
     source, peers = seventh_year_fielder.options(domestic_players, team_tenure_routes)
@@ -11304,6 +11338,7 @@ def _generate_team_once(
         adjust_team_tenure_source_mix(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_seventh_year_fielder(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_veteran_throwing(domestic_players)
+        adjust_team_starter_year_balance(domestic_players, foreign_players, master, profile, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
