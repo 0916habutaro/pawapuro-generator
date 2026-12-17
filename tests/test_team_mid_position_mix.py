@@ -51,13 +51,13 @@ class MidPositionMixTest(unittest.TestCase):
         import app
 
         m = app.load_master_data()
-        seed = 20300007
+        seed = 20300268
         with patch.object(app, "adjust_team_mid_position_mix"):
             before = app.generate_team(seed, master=m)
         after = app.generate_team(seed, master=m)
         changes = [(p,q) for p,q in zip(before["players"],after["players"],strict=True) if p != q]
         self.assertEqual({(p["position"],q["position"],p["npb_years"],q["npb_years"]) for p,q in changes},
-                         {(mm.CATCHER,mm.CATCHER,2,12),(mm.OUTFIELD,mm.OUTFIELD,12,2),(mm.SHORT,mm.SECOND,8,8)})
+                         {(mm.CATCHER,mm.CATCHER,1,12),(mm.SECOND,mm.SECOND,12,1),(mm.SHORT,mm.SECOND,8,8)})
         self.assertEqual(len(changes), 3)
         for p,q in changes:
             self.assertEqual((p["uniform_number"],p["batting_throwing"]),(q["uniform_number"],q["batting_throwing"]))
@@ -73,7 +73,7 @@ class MidPositionMixTest(unittest.TestCase):
         import app
 
         m=app.load_master_data()
-        seed=20303011
+        seed=20303103
         with patch.object(app, "adjust_team_mid_position_mix"):
             before = app.generate_team(seed, master=m)
         after = app.generate_team(seed, master=m)

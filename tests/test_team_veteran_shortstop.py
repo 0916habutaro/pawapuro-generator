@@ -46,7 +46,7 @@ class VeteranShortstopTest(unittest.TestCase):
         import app
 
         master = app.load_master_data()
-        seed = 20300012
+        seed = 20300046
         with patch.object(app, "adjust_team_veteran_shortstop"):
             before = app.generate_team(seed, master=master)
         after = app.generate_team(seed, master=master)
@@ -68,14 +68,14 @@ class VeteranShortstopTest(unittest.TestCase):
         import app
 
         master = app.load_master_data()
-        seed = 20302115
+        seed = 20302060
         with patch.object(app, "adjust_team_veteran_shortstop"):
             before = app.generate_team(seed, master=master)
         after = app.generate_team(seed, master=master)
         delta = [(a, b) for a, b in zip(before["players"], after["players"], strict=True) if a != b]
         self.assertEqual(len(delta), 2)
         self.assertEqual({(a["position"], b["position"]) for a, b in delta}, {(SHORT, SHORT), (THIRD, THIRD)})
-        self.assertEqual({(a["npb_years"], b["npb_years"]) for a, b in delta}, {(13, 28), (28, 13)})
+        self.assertEqual({(a["npb_years"], b["npb_years"]) for a, b in delta}, {(15, 19), (19, 15)})
         self.assertEqual(after["actual"], before["actual"])
         self.assertEqual(after["targets"], before["targets"])
         for a,b in delta:

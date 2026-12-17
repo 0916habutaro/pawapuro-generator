@@ -67,7 +67,7 @@ class TestTeamRotationDepth(unittest.TestCase):
         from collections import Counter
         from unittest.mock import patch
         from generator.tenure_floor import tenure_shortfall
-        seed=20317172
+        seed=20317151
         master=app.load_master_data()
         with patch.object(app.starter_year_balance,"rotation_depth_options",return_value=([], [])):
             before=app.generate_team(seed,master=master)

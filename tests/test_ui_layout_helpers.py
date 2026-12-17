@@ -880,7 +880,7 @@ class UiLayoutHelpersTest(unittest.TestCase):
         self.assertEqual(labels, ["氏名", "プロ", "誕生日", "年齢", "国・地域", "経歴", "背ネーム", "肌色", "投球フォーム", "打撃フォーム", "バット", "グラブ", "左リストバンド", "右リストバンド"])
         values = {label: re.search(r'pp-prof-value"><svg[^>]*><text[^>]*>([^<]+)</text>', rest).group(1) for label, rest in self.profile_cells(html)}
         self.assertEqual(values["氏名"], "山田 太郎")
-        self.assertEqual(values["誕生日"], "2002年6月30日")
+        self.assertEqual(values["誕生日"], "2003年6月30日")
         self.assertEqual(values["年齢"], "23歳")
         self.assertEqual(values["国・地域"], "東京都")
         self.assertEqual(values["背ネーム"], "－")
@@ -910,14 +910,17 @@ class UiLayoutHelpersTest(unittest.TestCase):
         for color in ["木", "黒", "茶", "赤", "黄", "革", "オレンジ", "青", "ブロンド", "水色", "緑", "シルバー", "白", "グレー", "紫", "ピンク"]:
             self.assertIn(color, app.EQUIPMENT_SWATCH_COLORS)
 
-    def test_birth_year_is_derived_from_age_at_april_first(self):
-        # C-3：保存されている年齢を基準日（ゲーム内の年の4月1日）時点の満年齢とみなす
+    def test_birth_year_is_derived_from_age_at_year_end(self):
+        # 保存されている年齢をゲーム内の年の12月31日時点の満年齢（年末満年齢）とみなす（以前の C-3 は4月1日時点）。
+        # 高卒1年目の19歳・6月生まれは2007年生まれ、早生まれの18歳は2008年生まれ（同じ学年）。
         cases = [
-            ({"age": 23, "birth_month": 6, "birth_day": 30}, 2026, "2002年6月30日"),
-            ({"age": 23, "birth_month": 6, "birth_day": 30}, 2030, "2006年6月30日"),
-            ({"age": 29, "birth_month": 10, "birth_day": 15}, 2026, "1996年10月15日"),
+            ({"age": 19, "birth_month": 6, "birth_day": 30}, 2026, "2007年6月30日"),
+            ({"age": 18, "birth_month": 2, "birth_day": 10}, 2026, "2008年2月10日"),
+            ({"age": 23, "birth_month": 6, "birth_day": 30}, 2026, "2003年6月30日"),
+            ({"age": 23, "birth_month": 6, "birth_day": 30}, 2030, "2007年6月30日"),
+            ({"age": 29, "birth_month": 10, "birth_day": 15}, 2026, "1997年10月15日"),
             ({"age": 20, "birth_month": 4, "birth_day": 1}, 2026, "2006年4月1日"),
-            ({"age": 20, "birth_month": 4, "birth_day": 2}, 2026, "2005年4月2日"),
+            ({"age": 20, "birth_month": 4, "birth_day": 2}, 2026, "2006年4月2日"),
             ({"age": 20, "birth_month": 2, "birth_day": 29}, 2026, "2006年2月28日"),
             ({"age": 22, "birth_month": 2, "birth_day": 29}, 2026, "2004年2月29日"),
             ({"age": 23, "birth_month": 0, "birth_day": 0}, 2026, ""),

@@ -40,19 +40,20 @@ class RoleYearsMixTest(unittest.TestCase):
         from unittest.mock import patch
         import app
         m=app.load_master_data()
-        seed=20307022
+        seed=20307003
         with patch.object(app,"adjust_team_role_years_mix"):
             before=app.generate_team(seed,master=m)
         after=app.generate_team(seed,master=m)
         ch=[(p,q) for p,q in zip(before["players"],after["players"],strict=True) if p!=q]
-        self.assertEqual(len(ch),6)
+        # 年齢帯の目標を2022〜2026年版の年末満年齢にしてから（年齢・年数・入団経路の偏り_2026-12-17.md）、左の先発・救援と
+        # 野手の組が同じ球団で起きる seed にした（右の先発・救援の組は、この seed では起きない）。
+        self.assertEqual(len(ch),4)
         def key(p):return (p["position"],p["batting_throwing"][:2],p["npb_years"])
         self.assertEqual({(key(p),key(q)) for p,q in ch if p["role"]=="投手"},{
             (("先発","左投",11),("先発","左投",1)), (("中継ぎ","左投",1),("中継ぎ","左投",11)),
-            (("先発","右投",10),("先発","右投",19)), (("中継ぎ","右投",19),("中継ぎ","右投",10)),
         })
         self.assertEqual({(p["position"],p["npb_years"],q["npb_years"]) for p,q in ch if p["role"]=="野手"},
-                         {("遊撃手",7,1),("外野手",1,7)})
+                         {("遊撃手",7,2),("外野手",2,7)})
         self.assertEqual(before["actual"],after["actual"])
         self.assertEqual(before["targets"],after["targets"])
         for p,q in ch:

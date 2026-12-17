@@ -100,27 +100,30 @@ class TestTeamStarterYearFollowup(unittest.TestCase):
     def test_real_team_generation_can_apply_both_without_rerouting_other_players(self):
         from collections import Counter
         from generator.tenure_floor import tenure_shortfall
-        seed=20315102
         master=app.load_master_data()
-        with patch.object(app.starter_year_balance,"rotation_depth_options",return_value=([], [])):
-            with patch.object(app,"adjust_team_starter_year_followup",return_value=None):
-                before=app.generate_team(seed,master=master)
-            after=app.generate_team(seed,master=master)
-        original,updated=before["players"],after["players"]
-        self.assertEqual(before["actual"],after["actual"])
-        self.assertFalse(tenure_shortfall(updated))
-        diff=[(p,q) for p,q in zip(original,updated,strict=True) if p!=q]
-        self.assertEqual(len(diff),5)
-        self.assertEqual(sum(p["position"]!=q["position"] for p,q in diff),2)
-        self.assertTrue(all(p["role"]=="投手" and q["role"]=="投手" for p,q in diff))
-        self.assertEqual(Counter((p["age"],int(p["uniform_number"])<=10) for p in original),
-                         Counter((p["age"],int(p["uniform_number"])<=10) for p in updated))
-        self.assertEqual(len({p["name"] for p in updated}),len(updated))
-        for p,q in diff:
-            self.assertEqual(p["uniform_number"],q["uniform_number"])
-            self.assertEqual(p["batting_throwing"],q["batting_throwing"])
-            self.assertEqual(p["player_class"],q["player_class"])
-            native=app.primary_pitcher_role(q)
-            if native=="抑え" and app.make_sub_rng(q["seed"],"fictional_closer_position_v1").random() >= app.FICTIONAL_CLOSER_POSITION_RATE:
-                native="中継ぎ"
-            self.assertEqual(q["position"],native)
+        # 年齢帯の目標を2022〜2026年版の年末満年齢にしてから（年齢・年数・入団経路の偏り_2026-12-17.md）、左右の両方が
+        # 同じ球団で起きる seed が見つからない（760球団で0）ので、左（役割の入れ替え2人）と右（3人）を別の球団で確かめる。
+        for seed,changed,moved in ((20315020,2,2),(20315039,3,0)):
+            with self.subTest(seed=seed):
+                with patch.object(app.starter_year_balance,"rotation_depth_options",return_value=([], [])):
+                    with patch.object(app,"adjust_team_starter_year_followup",return_value=None):
+                        before=app.generate_team(seed,master=master)
+                    after=app.generate_team(seed,master=master)
+                original,updated=before["players"],after["players"]
+                self.assertEqual(before["actual"],after["actual"])
+                self.assertFalse(tenure_shortfall(updated))
+                diff=[(p,q) for p,q in zip(original,updated,strict=True) if p!=q]
+                self.assertEqual(len(diff),changed)
+                self.assertEqual(sum(p["position"]!=q["position"] for p,q in diff),moved)
+                self.assertTrue(all(p["role"]=="投手" and q["role"]=="投手" for p,q in diff))
+                self.assertEqual(Counter((p["age"],int(p["uniform_number"])<=10) for p in original),
+                                 Counter((p["age"],int(p["uniform_number"])<=10) for p in updated))
+                self.assertEqual(len({p["name"] for p in updated}),len(updated))
+                for p,q in diff:
+                    self.assertEqual(p["uniform_number"],q["uniform_number"])
+                    self.assertEqual(p["batting_throwing"],q["batting_throwing"])
+                    self.assertEqual(p["player_class"],q["player_class"])
+                    native=app.primary_pitcher_role(q)
+                    if native=="抑え" and app.make_sub_rng(q["seed"],"fictional_closer_position_v1").random() >= app.FICTIONAL_CLOSER_POSITION_RATE:
+                        native="中継ぎ"
+                    self.assertEqual(q["position"],native)

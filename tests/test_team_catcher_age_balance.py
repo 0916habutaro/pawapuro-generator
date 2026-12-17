@@ -44,7 +44,7 @@ class CatcherAgeBalanceTest(unittest.TestCase):
         import app
 
         m = app.load_master_data()
-        for seed,young_year,pos in ((20304017,2,mix.SECOND),(20306026,3,mix.OUTFIELD)):
+        for seed,young_year,pos in ((20304048,1,mix.SECOND),(20304038,1,mix.OUTFIELD)):
             with self.subTest(seed=seed):
                 with patch.object(app,"adjust_team_catcher_age_balance"):
                     before=app.generate_team(seed,master=m)
