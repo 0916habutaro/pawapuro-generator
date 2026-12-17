@@ -46,7 +46,7 @@ class ThirdYearCatcherTest(unittest.TestCase):
         import app
 
         master=app.load_master_data()
-        for seed,year in ((20303006,1),(20303092,2)):
+        for seed,year in ((20303297,1),(20303092,2)):
             # Isolate this stage; the subsequent age-balancing rule has its own integration test.
             with self.subTest(seed=seed), patch.object(app,"adjust_team_catcher_age_balance"):
                 with patch.object(app,"adjust_team_third_year_catcher"):

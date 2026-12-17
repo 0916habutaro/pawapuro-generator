@@ -43,7 +43,7 @@ class VeteranFirstBaseTest(unittest.TestCase):
         import app
 
         master = app.load_master_data()
-        for seed, old_pos in ((20300013, "遊撃手"), (20300004, "三塁手"), (20300094, "二塁手")):
+        for seed, old_pos in ((20300138, "遊撃手"), (20300004, "三塁手"), (20300094, "二塁手")):
             with self.subTest(seed=seed):
                 after = app.generate_team(seed, master=master)
                 with patch.object(app, "adjust_team_veteran_first_base"):

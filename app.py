@@ -861,18 +861,73 @@ DRAFT_SOURCE_AGE_WEIGHTS = {
     "独立・クラブ": scaled_weight_items([(19, 7.5), (20, 7.5), (21, 15), (22, 15), (23, 16), (24, 16), (25, 7.5), (26, 7.5), (27, 2), (28, 2), (29, 2), (30, 2)]),
     "その他": [(19, 3), (20, 8), (21, 16), (22, 28), (23, 24), (24, 13), (25, 6), (26, 2)],
 }
-# 架空球団（日本人）の入団経路とプロ入り年齢。実在（2026）の「年齢 − プロ年数」に合わせ、
-# 経路ごとのプロ入り年齢を 高卒18〜19・大卒22〜23・社会人24〜27・独立・クラブ20〜22 に収める。
-# 「その他」は実在1%強なので少なくする。
-FICTIONAL_ENTRY_ROUTE_WEIGHTS = [("高卒", 31), ("大卒", 45), ("社会人", 17), ("独立・クラブ", 3), ("その他", 1.5)]
-FICTIONAL_ENTRY_ROUTE_AGE_WEIGHTS = {
-    "20-21": [("高卒", 94), ("独立・クラブ", 5), ("その他", 1)],
-    22: [("高卒", 59), ("大卒", 38), ("社会人", 1), ("独立・クラブ", 1), ("その他", 1)],
-    23: [("高卒", 43), ("大卒", 54), ("社会人", 1), ("独立・クラブ", 1), ("その他", 1)],
-    "24-25": [("高卒", 36), ("大卒", 54), ("社会人", 8), ("独立・クラブ", 1), ("その他", 1)],
-    "27-30": [("高卒", 28), ("大卒", 46), ("社会人", 21), ("独立・クラブ", 3), ("その他", 1.5)],
-    "31-34": [("高卒", 22), ("大卒", 46), ("社会人", 27), ("独立・クラブ", 3), ("その他", 1.5)],
-}
+# 架空球団（日本人）の入団経路。実在（2022〜2026年版の日本人、data/reference/real_age_birth_2022_2026.json）の
+# 役割（投手／野手）× 年齢の区分ごとの割合に、先発・救援／メインポジションごとの倍率を掛ける。
+# 役割ごとの割合は人数が少ないので、両役割を合わせた割合へ REAL_ROUTE_AGE_PRIOR 人ぶん寄せる。
+# 実在で0人の経路は0のまま（年齢と矛盾する経路を作らない）。「その他」は実在0.1〜0.2%なので、全年齢で小さな一定の重みにする。
+FICTIONAL_ENTRY_ROUTES = ("高卒", "大卒", "社会人", "独立・クラブ", "その他")
+REAL_ROUTE_AGE_BANDS = (("18-19", 0, 19), ("20-21", 20, 21), ("22", 22, 22), ("23", 23, 23), ("24-25", 24, 25),
+                        ("26", 26, 26), ("27-30", 27, 30), ("31-34", 31, 34), ("35+", 35, 200))
+REAL_ROUTE_AGE_PRIOR = 10.0
+FICTIONAL_OTHER_ROUTE_WEIGHT = 0.3
+# 実在で人数のある経路の最低の重み（100あたり）。役割ごとの割合が0でも、球団生成の年数調整で選べるようにする。
+FICTIONAL_ROUTE_MIN_WEIGHT = 0.5
+# 先発・救援／ポジションの倍率は、その区分の割合を役割全体の割合へ REAL_ROUTE_GROUP_PRIOR 人ぶん寄せてから比を取る。
+REAL_ROUTE_GROUP_PRIOR = 100.0
+
+
+def _real_route_tables() -> tuple[
+    dict[str | None, dict[str, list[tuple[str, float]]]], dict[str, dict[str, dict[str, float]]], list[tuple[str, float]]
+]:
+    data = load_real_age_birth()
+    age_counts = data["route_age_counts"]
+    roles = sorted(age_counts)
+    real_routes = [route for route in FICTIONAL_ENTRY_ROUTES if route != "その他"]
+    tables: dict[str | None, dict[str, list[tuple[str, float]]]] = {None: {}}
+    for role in roles:
+        tables[role] = {}
+    for band, _, _ in REAL_ROUTE_AGE_BANDS:
+        combined = {route: sum(age_counts[role].get(band, {}).get(route, 0) for role in roles) for route in real_routes}
+        combined_total = sum(combined.values())
+        combined_share = {route: combined[route] / combined_total for route in real_routes}
+
+        def weights(shares: dict[str, float]) -> list[tuple[str, float]]:
+            items = [(route, round(max(100 * shares[route], FICTIONAL_ROUTE_MIN_WEIGHT), 2))
+                     for route in real_routes if combined[route] > 0]
+            return items + [("その他", FICTIONAL_OTHER_ROUTE_WEIGHT)]
+
+        tables[None][band] = weights(combined_share)
+        for role in roles:
+            counts = age_counts[role].get(band, {})
+            total = sum(counts.get(route, 0) for route in real_routes)
+            tables[role][band] = weights({
+                route: (counts.get(route, 0) + REAL_ROUTE_AGE_PRIOR * combined_share[route]) / (total + REAL_ROUTE_AGE_PRIOR)
+                for route in real_routes
+            })
+    group_counts = data["route_group_counts"]
+    multipliers: dict[str, dict[str, dict[str, float]]] = {}
+    for role in roles:
+        role_counts = {route: sum(group.get(route, 0) for group in group_counts[role].values()) for route in real_routes}
+        role_total = sum(role_counts.values())
+        role_share = {route: role_counts[route] / role_total for route in real_routes}
+        multipliers[role] = {}
+        for group in sorted(group_counts[role]):
+            counts = group_counts[role][group]
+            total = sum(counts.get(route, 0) for route in real_routes)
+            multipliers[role][group] = {
+                route: round((counts.get(route, 0) + REAL_ROUTE_GROUP_PRIOR * role_share[route])
+                             / (total + REAL_ROUTE_GROUP_PRIOR) / role_share[route], 3)
+                for route in real_routes
+            }
+    overall = {route: sum(counts.get(route, 0) for role in roles for counts in age_counts[role].values()) for route in real_routes}
+    overall_total = sum(overall.values())
+    overall_weights = [(route, round(100 * overall[route] / overall_total, 2)) for route in real_routes]
+    return tables, multipliers, overall_weights + [("その他", FICTIONAL_OTHER_ROUTE_WEIGHT)]
+
+
+# 年齢の区分ごとの経路の重み（キー None は両役割を合わせたもの）、先発・救援／ポジションごとの倍率、
+# 年齢を問わない経路の重み（実在の日本人全体。経路の一覧としても使う）。
+FICTIONAL_ENTRY_ROUTE_AGE_WEIGHTS, FICTIONAL_ENTRY_ROUTE_GROUP_MULTIPLIERS, FICTIONAL_ENTRY_ROUTE_WEIGHTS = _real_route_tables()
 # 入団年齢（年末満年齢 − プロ年数 + 1）の割合は、実在（2022〜2026年版の日本人、data/reference/real_age_birth_2022_2026.json）の
 # 同じ経路の中の割合。若い側の入団年齢（高卒18・大卒22・社会人21と24）は、ほぼ早生まれ（1〜3月生まれ）だけ
 # （誕生月は player_birthday で入団年齢に合わせて引く）。
@@ -885,10 +940,8 @@ FICTIONAL_ENTRY_AGE_WEIGHTS = {
     "その他": [(19, 2), (20, 4), (21, 8), (22, 14), (23, 14), (24, 10), (25, 6), (26, 2), (27, 3), (28, 2), (30, 2), (32, 1)],
 }
 # 球団生成だけ：2024〜26の国内カードでは、独立経由のNPB2年目20件のうち12件が4月1日時点で24歳以上。
-# 入団年齢は23〜24歳を中心に20〜26歳とし、22〜26歳の経路割合を実在値に寄せる。
+# 入団年齢は23〜24歳を中心に20〜26歳とする（経路の割合は FICTIONAL_ENTRY_ROUTE_AGE_WEIGHTS のまま）。
 TEAM_INDEPENDENT_ENTRY_AGE_WEIGHTS = [(20, 8), (21, 5), (22, 15), (23, 29), (24, 24), (25, 3), (26, 2)]
-TEAM_INDEPENDENT_ROUTE_SHARES = {22: 0.04, 23: 0.07, 24: 0.08, 25: 0.07, 26: 0.07}
-TEAM_INDEPENDENT_ROUTE_NAMESPACE = "team_independent_route_v1"
 # 若手素材型の上限（プロ6年目以内・26歳以下）
 FICTIONAL_YOUNG_MATERIAL_MAX_AGE = 26
 FICTIONAL_YOUNG_MATERIAL_MAX_PRO_YEARS = 6
@@ -1538,18 +1591,21 @@ def create_career_rng(seed: int, role: str, category: str) -> random.Random:
     return random.Random(int.from_bytes(digest[:8], "big"))
 
 
-def fictional_entry_route_weights_for_age(age: int) -> list[tuple[str, int]]:
-    if 20 <= age <= 21:
-        return FICTIONAL_ENTRY_ROUTE_AGE_WEIGHTS["20-21"]
-    if age in {22, 23}:
-        return FICTIONAL_ENTRY_ROUTE_AGE_WEIGHTS[age]
-    if 24 <= age <= 25:
-        return FICTIONAL_ENTRY_ROUTE_AGE_WEIGHTS["24-25"]
-    if 27 <= age <= 30:
-        return FICTIONAL_ENTRY_ROUTE_AGE_WEIGHTS["27-30"]
-    if 31 <= age <= 34:
-        return FICTIONAL_ENTRY_ROUTE_AGE_WEIGHTS["31-34"]
-    return FICTIONAL_ENTRY_ROUTE_WEIGHTS
+def entry_route_group(role: str, position: str) -> str:
+    """入団経路の倍率の区分。投手は先発・救援、野手はメインポジション。"""
+    if role == "投手":
+        return "先発" if position == "先発" else "救援"
+    return position
+
+
+def fictional_entry_route_weights_for_age(age: int, role: str | None = None, group: str = "") -> list[tuple[str, float]]:
+    """年齢・役割・区分ごとの入団経路の重み。role が None なら両役割を合わせた重み（どの経路を取りうるかは同じ）。"""
+    band = next(label for label, low, high in REAL_ROUTE_AGE_BANDS if low <= age <= high)
+    weights = FICTIONAL_ENTRY_ROUTE_AGE_WEIGHTS.get(role, FICTIONAL_ENTRY_ROUTE_AGE_WEIGHTS[None])[band]
+    multipliers = FICTIONAL_ENTRY_ROUTE_GROUP_MULTIPLIERS.get(role or "", {}).get(group)
+    if not multipliers:
+        return weights
+    return [(route, weight * multipliers.get(route, 1.0)) for route, weight in weights]
 
 
 def determine_roster_origin(category: str, nationality: str, seed: int) -> str:
@@ -1682,8 +1738,12 @@ def generate_career_history(
     draft_source_type: str = "",
     player_class: str = "",
     team_mode: bool = False,
+    position_group: str = "",
 ) -> dict[str, Any]:
-    """Generate career history on a separate RNG stream from core abilities."""
+    """Generate career history on a separate RNG stream from core abilities.
+
+    position_group: 架空球団用の入団経路の倍率の区分（entry_route_group。投手は先発・救援、野手はメインポジション）。
+    """
     rng = create_career_rng(seed, role, category)
     if category == "ドラフト候補用":
         route_map = {"高校生": "高卒", "大学生": "大卒", "社会人": "社会人", "独立・クラブ": "独立・クラブ", "その他": "その他"}
@@ -1703,21 +1763,12 @@ def generate_career_history(
         weights = TEAM_INDEPENDENT_ENTRY_AGE_WEIGHTS if team_entry and route == independent else FICTIONAL_ENTRY_AGE_WEIGHTS[route]
         return [(entry_age, weight) for entry_age, weight in weights if min_entry_age <= entry_age <= age]
 
-    route_candidates = [(route, weight) for route, weight in fictional_entry_route_weights_for_age(age) if entry_ages(route)]
+    route_weights = fictional_entry_route_weights_for_age(age, role, position_group)
+    route_candidates = [(route, weight) for route, weight in route_weights if entry_ages(route)]
     if not route_candidates:
         min_entry_age = 0
-        route_candidates = [(route, weight) for route, weight in fictional_entry_route_weights_for_age(age) if entry_ages(route)]
+        route_candidates = [(route, weight) for route, weight in route_weights if entry_ages(route)]
     entry_route = weighted_choice(rng, route_candidates)
-    target_share = TEAM_INDEPENDENT_ROUTE_SHARES.get(age) if team_entry else None
-    if entry_route != independent and target_share is not None and entry_ages(independent):
-        weights = dict(route_candidates)
-        share = weights.get(independent, 0) / sum(weights.values())
-        # 目標に足りない分だけ他経路から比例して振り替える。専用の乱数で、振替外の登録年齢の抽選を維持する。
-        if share < target_share:
-            promote_chance = (target_share - share) / (1 - share)
-            route_rng = make_sub_rng(seed, f"{TEAM_INDEPENDENT_ROUTE_NAMESPACE}:{role}")
-            if route_rng.random() < promote_chance:
-                entry_route = independent
     entry_age_candidates = entry_ages(entry_route)
     pro_entry_age = int(weighted_choice(rng, entry_age_candidates))
     return {"entry_route": entry_route, "pro_entry_age": pro_entry_age, "pro_years": age - pro_entry_age + 1}
@@ -9746,15 +9797,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
         player_class = choose_player_class(rng, category, age, multipliers=role_class_multipliers)
         if forced_slot is not None:
             player_class = forced_slot[1]
-        career_history = generate_career_history(
-            category=category,
-            age=age,
-            seed=seed,
-            role=role,
-            draft_source_type=draft_source_type,
-            player_class=player_class,
-            team_mode=team_mode,
-        )
+        career_history: dict[str, Any] = {}  # 国内選手はポジションが決まってから（別の乱数で）引く
         nationality = choose_nationality(rng, category)
         roster_origin = determine_roster_origin(category, nationality, seed)
         if forced_slot is not None and (nationality != "日本" or roster_origin != "domestic"):
@@ -9772,15 +9815,8 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
             nationality = str(foreign_context["nationality"])
             model_category = "助っ人外国人用"
             foreign_profile = generate_foreign_profile(rng, category, display_nationality=nationality, used_names=used_names)
-        else:
-            if team_mode and nationality == "日本" and team_career is not None:
-                years, route = team_career
-                if route not in dict(team_tenure_routes(age, years, player_class)):
-                    raise ValueError("年齢・選手格と矛盾する球団生成の入団経歴です。")
-                career_history = {"entry_route": route, "pro_entry_age": age - years + 1, "pro_years": years}
-            roster_context = domestic_roster_context(career_history)
-            if nationality != "日本":
-                foreign_profile = generate_foreign_profile(rng, category, display_nationality=nationality, used_names=used_names)
+        elif nationality != "日本":
+            foreign_profile = generate_foreign_profile(rng, category, display_nationality=nationality, used_names=used_names)
     development_stage = choose_development_stage(rng, model_category, age, player_class, draft_source_type)
     pitcher_aptitudes: dict[str, str] = {}
     if role == "投手":
@@ -9802,6 +9838,24 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
             position = team_fielder_slot[2]
     if team_pitcher_slot is not None and position != team_pitcher_slot[2]:
         return None
+    if model_category != "助っ人外国人用":
+        # 入団経歴は別の乱数なので、ここで引いても能力などの乱数の消費順は変わらない。
+        career_history = generate_career_history(
+            category=category,
+            age=age,
+            seed=seed,
+            role=role,
+            draft_source_type=draft_source_type,
+            player_class=player_class,
+            team_mode=team_mode,
+            position_group=entry_route_group(role, position) if category == "架空球団用" else "",
+        )
+        if team_mode and nationality == "日本" and team_career is not None:
+            years, route = team_career
+            if route not in dict(team_tenure_routes(age, years, player_class)):
+                raise ValueError("年齢・選手格と矛盾する球団生成の入団経歴です。")
+            career_history = {"entry_route": route, "pro_entry_age": age - years + 1, "pro_years": years}
+        roster_context = domestic_roster_context(career_history)
     batting_throwing = generate_batting_throwing(rng, role, position, model_category)
     if forced_slot is not None:
         batting_throwing = forced_slot[3]

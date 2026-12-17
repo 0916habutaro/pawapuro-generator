@@ -82,10 +82,10 @@ class TeamMidOutfieldFirstPitchTest(unittest.TestCase):
     def test_public_roster_path_changes_only_this_trait(self):
         master = self.master
         with patch.object(app, "adjust_team_mid_outfield_first_pitch") as hook:
-            before = app.generate_team(20320202, master=master)
+            before = app.generate_team(20320204, master=master)
             hook.assert_called_once()
         with patch.dict(app.TEAM_MID_OUTFIELD_FIRST_PITCH_RATES, {"右": 1., "左": 1., "両": 1.}):
-            after = app.generate_team(20320202, master=master)
+            after = app.generate_team(20320204, master=master)
         changes = 0
         for a, b in zip(before.pop("players"), after.pop("players"), strict=True):
             sa, sb = a.pop("special_abilities"), b.pop("special_abilities")

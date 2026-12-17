@@ -51,13 +51,15 @@ class MidPositionMixTest(unittest.TestCase):
         import app
 
         m = app.load_master_data()
-        seed = 20300268
+        # 入団経路を役割・ポジションに合わせてから（年齢・年数・入団経路の偏り_2026-12-17.md の3）、捕手の組と
+        # 中堅の守備位置の振り替え（ここでは11年目の外野手→一塁手）が同じ球団で起きる seed にした。
+        seed = 20300796
         with patch.object(app, "adjust_team_mid_position_mix"):
             before = app.generate_team(seed, master=m)
         after = app.generate_team(seed, master=m)
         changes = [(p,q) for p,q in zip(before["players"],after["players"],strict=True) if p != q]
         self.assertEqual({(p["position"],q["position"],p["npb_years"],q["npb_years"]) for p,q in changes},
-                         {(mm.CATCHER,mm.CATCHER,1,12),(mm.SECOND,mm.SECOND,12,1),(mm.SHORT,mm.SECOND,8,8)})
+                         {(mm.CATCHER,mm.CATCHER,2,12),(mm.OUTFIELD,mm.OUTFIELD,12,2),(mm.OUTFIELD,mm.FIRST,11,11)})
         self.assertEqual(len(changes), 3)
         for p,q in changes:
             self.assertEqual((p["uniform_number"],p["batting_throwing"]),(q["uniform_number"],q["batting_throwing"]))
@@ -65,7 +67,7 @@ class MidPositionMixTest(unittest.TestCase):
         career = lambda p: (p["age"],p["npb_years"],p["entry_route"],p["player_class"])
         self.assertEqual(Counter(career(p) for p,q in changes),Counter(career(q) for p,q in changes))
         self.assertEqual(after["actual"]["pos_C"],before["actual"]["pos_C"])
-        self.assertEqual(after["targets"]["pos_2B"],before["targets"]["pos_2B"]+1)
+        self.assertEqual(after["targets"]["pos_1B"],before["targets"]["pos_1B"]+1)
         self.assertTrue(all(after["actual"][k]==v for k,v in after["targets"].items()))
 
     def test_roster_entry_point_can_reallocate_year11_outfield_to_first(self):
@@ -73,7 +75,7 @@ class MidPositionMixTest(unittest.TestCase):
         import app
 
         m=app.load_master_data()
-        seed=20303103
+        seed=20300340
         with patch.object(app, "adjust_team_mid_position_mix"):
             before = app.generate_team(seed, master=m)
         after = app.generate_team(seed, master=m)
