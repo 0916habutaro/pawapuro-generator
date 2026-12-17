@@ -78,9 +78,9 @@ class YoungLeftSecondPitchTest(unittest.TestCase):
     def test_actual_team_changes_only_second_curve(self):
         md = app.load_master_data()
         with patch.object(app, "adjust_team_young_left_starter_second_pitches"):
-            before = app.generate_team(20330207, master=md)
+            before = app.generate_team(20330206, master=md)
         with patch.object(app, "FICTIONAL_YOUNG_LEFT_STARTER_CURVE_CHANCE", 2.0):
-            after = app.generate_team(20330207, master=md)
+            after = app.generate_team(20330206, master=md)
         changed = 0
         for p, q in zip(before.pop("players"), after.pop("players"), strict=True):
             first, final = p.pop("breaking_balls"), q.pop("breaking_balls")

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import json
 import math
 import random
 import statistics
@@ -27,6 +28,8 @@ APP_DIR = Path(__file__).resolve().parents[1]
 REFERENCE_DIR = APP_DIR / "data" / "reference"
 TEAM_COMPOSITION_PATH = REFERENCE_DIR / "real_team_composition_2022_2026.csv"
 UNIFORM_NUMBER_PATH = REFERENCE_DIR / "real_uniform_numbers_2022_2026.csv"
+# 年末満年齢・生年月日を照合した実在（2022〜2026年版60球団）の集計。scripts/build_real_age_reference.py で作る
+REAL_AGE_BIRTH_PATH = REFERENCE_DIR / "real_age_birth_2022_2026.json"
 
 FIELDER_POSITIONS = ("捕手", "一塁手", "二塁手", "三塁手", "遊撃手", "外野手")
 INFIELD_POSITIONS = ("一塁手", "二塁手", "三塁手", "遊撃手")
@@ -248,8 +251,23 @@ def load_uniform_number_stats(path: str = str(UNIFORM_NUMBER_PATH)) -> dict[str,
     return stats
 
 
+@lru_cache(maxsize=1)
+def load_real_age_birth(path: str = str(REAL_AGE_BIRTH_PATH)) -> dict[str, Any]:
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def real_domestic_age_weights() -> list[tuple[int, float]]:
+    """実在（2022〜2026年版）の日本人の、年齢（年末満年齢）ごとの1球団あたりの人数。"""
+    per_age = load_real_age_birth()["domestic_age_per_team"]
+    return sorted((int(age), float(value)) for age, value in per_age.items())
+
+
 def real_composition_values(column: str) -> list[float]:
-    """構成項目の実在の値。抑え・先発の適性は2022〜2025年版、年齢帯は2026年版だけを使う。"""
+    """構成項目の実在の値。抑え・先発の適性は2022〜2025年版。
+    年齢帯は2022〜2026年版の60球団の年末満年齢（外国人を含む全員。real_age_birth_2022_2026.json）を使う。"""
+    if column in {band for band, _low, _high in AGE_BANDS}:
+        return [float(row[column]) for row in load_real_age_birth()["team_age_bands"]]
     rows = load_team_templates()
     if column in ("closer_aptitude", "starter_aptitude"):
         rows = tuple(row for row in rows if row["season"] != 2026)
@@ -357,7 +375,7 @@ def age_band_of(age: int) -> str:
 
 
 def real_age_band_shares() -> dict[str, float]:
-    """実在（2026年版12球団）の年齢帯ごとの人数の割合。"""
+    """実在（2022〜2026年版60球団、年末満年齢）の年齢帯ごとの人数の割合。"""
     means = {band: statistics.fmean(real_composition_values(band)) for band, _low, _high in AGE_BANDS}
     total = sum(means.values())
     return {band: value / total for band, value in means.items()}

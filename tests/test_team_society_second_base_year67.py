@@ -49,7 +49,7 @@ class SocietySameTenureSecondBaseTest(unittest.TestCase):
 
     def test_team_generation_keeps_all_tenures_and_other_slots(self):
         master = app.load_master_data()
-        for seed, year in ((20291018, 6), (20291074, 7)):
+        for seed, year in ((20291023, 6), (20291029, 7)):
             after = app.generate_team(seed, master=master)["players"]
             with patch.dict(app.TEAM_SOCIETY_2B_SAME_TENURE_RATES, {6:0.0,7:0.0}):
                 before = app.generate_team(seed, master=master)["players"]

@@ -31,7 +31,7 @@ class TenureSourceMixTest(unittest.TestCase):
 
     def test_entry_point_keeps_slot_and_age_for_right_reliever(self):
         import app
-        m=app.load_master_data(); seed=20308008
+        m=app.load_master_data(); seed=20308030
         with patch.object(app,"adjust_team_tenure_source_mix"):
             before=app.generate_team(seed,master=m)
         after=app.generate_team(seed,master=m)
@@ -47,7 +47,7 @@ class TenureSourceMixTest(unittest.TestCase):
     def test_cross_role_swap_preserves_exact_career_multiset(self):
         from collections import Counter
         import app
-        m=app.load_master_data(); seed=20308029
+        m=app.load_master_data(); seed=20308063
         with patch.object(app,"adjust_team_tenure_source_mix"):
             before=app.generate_team(seed,master=m)
         after=app.generate_team(seed,master=m)

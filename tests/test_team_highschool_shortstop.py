@@ -76,7 +76,7 @@ class RookieHighschoolShortstopTest(unittest.TestCase):
             return tuple(p[k] for k in ("age", "npb_years", "entry_route", "player_class"))
 
         changed = False
-        for seed in range(20286001, 20286025):
+        for seed in range(20286009, 20286033):
             # Isolate the original pass; the later mix can respond to its result.
             with patch.object(app, "adjust_team_role_years_mix"):
                 with patch.object(app, "adjust_team_highschool_shortstop", without_rookie):

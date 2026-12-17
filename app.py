@@ -46,7 +46,9 @@ from generator.team import (
     build_team_targets,
     class_band_shares,
     class_targets,
+    load_real_age_birth,
     real_composition_range,
+    real_domestic_age_weights,
     round_expected_counts,
     team_composition_counts,
     team_rating_metrics,
@@ -100,6 +102,11 @@ FICTIONAL_ROSTER_AGE_WEIGHTS = [
     (35, 25), (36, 19),
     (37, 12), (38, 8), (39, 5),
     (40, 2), (41, 2), (42, 1), (43, 1), (44, 1), (45, 1), (46, 1),
+]
+# 球団生成だけ：年齢帯の中で年齢を選ぶ重み。実在（2022〜2026年版60球団）の日本人の、年末満年齢ごとの1球団あたりの人数
+# （data/reference/real_age_birth_2022_2026.json）。年齢の並びは FICTIONAL_ROSTER_AGE_WEIGHTS と同じ18〜46歳。
+TEAM_ROSTER_AGE_WEIGHTS = [
+    (age, dict(real_domestic_age_weights()).get(age, 0.0) * 100) for age, _weight in FICTIONAL_ROSTER_AGE_WEIGHTS
 ]
 # 架空球団（日本人）野手のポジション比率。実在12球団（2022〜2026）の日本人野手に合わせる。
 # 捕手は1球団7人前後、一塁手は他ポジションからのサブポジで賄うため少ない。
@@ -866,11 +873,13 @@ FICTIONAL_ENTRY_ROUTE_AGE_WEIGHTS = {
     "27-30": [("高卒", 28), ("大卒", 46), ("社会人", 21), ("独立・クラブ", 3), ("その他", 1.5)],
     "31-34": [("高卒", 22), ("大卒", 46), ("社会人", 27), ("独立・クラブ", 3), ("その他", 1.5)],
 }
-# 高卒・大卒の2つの年齢の比は実在の同じ経路の中の比率（高卒 17：18 ＝ 31：69、大卒 21：22 ＝ 46：54）。
+# 入団年齢（年末満年齢 − プロ年数 + 1）の割合は、実在（2022〜2026年版の日本人、data/reference/real_age_birth_2022_2026.json）の
+# 同じ経路の中の割合。若い側の入団年齢（高卒18・大卒22・社会人21と24）は、ほぼ早生まれ（1〜3月生まれ）だけ
+# （誕生月は player_birthday で入団年齢に合わせて引く）。
 FICTIONAL_ENTRY_AGE_WEIGHTS = {
-    "高卒": [(18, 31), (19, 69)],
-    "大卒": [(22, 46), (23, 54)],
-    "社会人": [(23, 2), (24, 40), (25, 42), (26, 10), (27, 6)],
+    "高卒": [(18, 15), (19, 85)],
+    "大卒": [(22, 20), (23, 80)],
+    "社会人": [(21, 2), (22, 14), (23, 6), (24, 14), (25, 47), (26, 10), (27, 5), (28, 1), (29, 1)],
     "独立・クラブ": [(20, 30), (21, 45), (22, 25)],
     # 実在にもごく少数いる遅いプロ入り（年齢 − プロ年数が27以上は0.3%）は「その他」に残す。
     "その他": [(19, 2), (20, 4), (21, 8), (22, 14), (23, 14), (24, 10), (25, 6), (26, 2), (27, 3), (28, 2), (30, 2), (32, 1)],
@@ -5867,6 +5876,71 @@ def generate_birthday(rng: random.Random) -> tuple[int, int]:
     return month, day
 
 
+# 架空球団用の日本人の誕生月（年齢・年数・入団経路の偏り_2026-12-17.md の2）。
+# 実在（2022〜2026年版の日本人）は4〜9月生まれが各10%前後、2〜3月が5%（相対年齢効果）。年齢は年末満年齢なので、
+# 同じ学年でも早生まれ（1〜3月生まれ）だけ1歳若い入団年齢になる（高卒18歳・大卒22歳の入団はほぼ早生まれ）。
+# 誕生月は表示だけに使う値なので、共通の乱数は generate_birthday で今までどおり消費し、専用の乱数で引き直す。
+LINKED_BIRTHDAY_NAMESPACE = "linked_birthday_v1"
+EARLY_BIRTH_MONTHS = (1, 2, 3)
+# 実在の経路の名前（参照データ）→ 生成の経路の名前
+REAL_ENTRY_ROUTE_NAMES = {"高卒": "高卒", "大卒": "大卒", "社会人": "社会人", "独立リーグ等": "独立・クラブ"}
+# 経路・入団年齢ごとの早生まれの割合を、全体の早生まれの割合に寄せる強さ（人数に足す仮の人数）
+EARLY_BIRTH_PRIOR_COUNT = 2.0
+
+
+@lru_cache(maxsize=1)
+def real_birth_month_weights() -> tuple[tuple[int, float], ...]:
+    shares = load_real_age_birth()["birth_month_share"]
+    return tuple((month, float(shares.get(str(month), 0.0))) for month in range(1, 13))
+
+
+@lru_cache(maxsize=1)
+def real_early_birth_rates() -> dict[tuple[str, int], float]:
+    """（経路, 入団年齢）→ 早生まれの割合。実在の人数が少ない区分は全体の早生まれの割合に寄せる。"""
+    weights = dict(real_birth_month_weights())
+    overall = sum(weights[month] for month in EARLY_BIRTH_MONTHS) / sum(weights.values())
+    rates: dict[tuple[str, int], float] = {}
+    for real_route, by_age in load_real_age_birth()["entry_age_counts"].items():
+        route = REAL_ENTRY_ROUTE_NAMES.get(real_route)
+        if route is None:
+            continue
+        for entry_age, counts in by_age.items():
+            early, late = int(counts["early"]), int(counts["late"])
+            rates[(route, int(entry_age))] = (early + EARLY_BIRTH_PRIOR_COUNT * overall) / (early + late + EARLY_BIRTH_PRIOR_COUNT)
+    return rates
+
+
+def linked_birthday(seed: int, entry_route: str, pro_entry_age: int) -> tuple[int, int]:
+    """入団経路・入団年齢に合った誕生月・日（実在の割合）。実在にない区分は誕生月の割合だけで引く。"""
+    weights = real_birth_month_weights()
+    rng = make_sub_rng(int(seed), LINKED_BIRTHDAY_NAMESPACE)
+    early_rate = real_early_birth_rates().get((str(entry_route), int(pro_entry_age)))
+    if early_rate is None:
+        candidates = list(weights)
+    else:
+        early = rng.random() < early_rate
+        candidates = [(month, weight) for month, weight in weights if (month in EARLY_BIRTH_MONTHS) == early]
+    month = int(weighted_choice(rng, candidates))
+    return month, generate_birthday_day(rng, month)
+
+
+def generate_birthday_day(rng: random.Random, month: int) -> int:
+    days = {1: 31, 2: 28, 3: 31, 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31}
+    return 29 if month == 2 and rng.random() < 1 / 1461 else rng.randint(1, days[month])
+
+
+def uses_linked_birthday(player: dict[str, Any]) -> bool:
+    return (player.get("category") == "架空球団用" and player.get("nationality") == "日本"
+            and player.get("roster_origin") == "domestic" and int(player.get("pro_entry_age") or 0) > 0)
+
+
+def apply_linked_birthday(player: dict[str, Any]) -> None:
+    """架空球団用の日本人の誕生月・日を、確定した入団経路・入団年齢に合わせる（球団生成は年数の調整の後に呼ぶ）。"""
+    if uses_linked_birthday(player):
+        player["birth_month"], player["birth_day"] = linked_birthday(
+            int(player["seed"]), str(player.get("entry_route") or ""), int(player["pro_entry_age"]))
+
+
 def adjust_weights(base: list[tuple[str, int]], boosts: dict[str, float]) -> list[tuple[str, int]]:
     return [(k, max(1, int(round(w * boosts.get(k, 1.0))))) for k, w in base]
 
@@ -9663,7 +9737,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
         team_mode = team_profile is not None and category == "架空球団用"
         if team_mode:
             # 重みを変えても weighted_choice の乱数消費は1回で変わらない
-            age = weighted_choice(rng, team_profile.age_weight_items(FICTIONAL_ROSTER_AGE_WEIGHTS))
+            age = weighted_choice(rng, team_profile.age_weight_items(TEAM_ROSTER_AGE_WEIGHTS))
             if forced_slot is not None:
                 age = forced_slot[0]
         else:
@@ -9911,6 +9985,9 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
         **({"_baseline_abilities": baseline_abilities} if include_physique_baseline else {}),
         **pitcher_aptitudes,
     }
+    # 球団生成では年数の調整で入団年齢が変わるので、generate_team の最後に合わせる
+    if not (team_profile is not None and category == "架空球団用"):
+        apply_linked_birthday(player)
     if role == "投手" and model_category == "助っ人外国人用":
         apply_foreign_pitcher_balance(player, seed, master)
     elif role == "野手" and model_category == "助っ人外国人用":
@@ -10194,7 +10271,7 @@ def team_expected_counts(profile: TeamProfile, items_by_age: dict[int, list[tupl
     total = sum(max(0, value) for value in age_targets.values())
     if count <= 0 or total <= 0:
         return expected
-    age_items = profile.age_weight_items(FICTIONAL_ROSTER_AGE_WEIGHTS)
+    age_items = profile.age_weight_items(TEAM_ROSTER_AGE_WEIGHTS)
     for band, target in age_targets.items():
         items = [(age, weight) for age, weight in age_items if age_band_of(age) == band and weight > 0]
         band_weight = sum(weight for _age, weight in items)
@@ -11165,7 +11242,7 @@ def _generate_team_once(
     age_rng = make_sub_rng(team_seed, TEAM_MODE_AGE_BAND_NAMESPACE)
     age_targets = age_band_targets(
         domestic_count, team_composition_counts(foreign_players),
-        FICTIONAL_ROSTER_AGE_WEIGHTS, profile.age_weight_items(FICTIONAL_ROSTER_AGE_WEIGHTS), age_rng,
+        TEAM_ROSTER_AGE_WEIGHTS, profile.age_weight_items(TEAM_ROSTER_AGE_WEIGHTS), age_rng,
     )
 
     # 3. 国内の選手格の目標人数（投手・野手別）。期待値は戦力レベル・カラーの倍率と年齢帯の目標人数から計算する
@@ -11175,7 +11252,7 @@ def _generate_team_once(
         {role: team_class_expected(profile, role, count, age_targets) for role, count in role_counts.items()},
         role_counts, make_sub_rng(team_seed, CLASS_TARGET_NAMESPACE),
     )
-    age_weights = [(age, weight) for age, weight in profile.age_weight_items(FICTIONAL_ROSTER_AGE_WEIGHTS) if weight > 0]
+    age_weights = [(age, weight) for age, weight in profile.age_weight_items(TEAM_ROSTER_AGE_WEIGHTS) if weight > 0]
     band_shares = {role: class_band_shares(age_weights, class_weights[role]) for role in role_counts}
     # 先読みで使う（選手格 → 入れてよい年齢帯）。likely は確率の低い組み合わせを除いたもの、possible は重みが正のもの全部
     likely_cells = {(role, label): {band for band, values in band_shares[role].items() if values.get(label, 0.0) >= TEAM_MODE_CLASS_BAND_MIN_SHARE}
@@ -11410,6 +11487,9 @@ def _generate_team_once(
         adjust_team_veteran_throwing(domestic_players)
         adjust_team_starter_year_balance(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_starter_year_followup(domestic_players, foreign_players, master, profile, team_seed)
+    # 誕生月は表示だけの値。入団経路・年数が確定してから、入団年齢（早生まれ）に合わせる
+    for player in (*domestic_players, *players):
+        apply_linked_birthday(player)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {

@@ -1,0 +1,101 @@
+"""実在（パワプロ2022〜2026年版・60球団）の年齢・誕生月・入団年齢の集計を作る。
+
+参照データ（年末満年齢・NPB在籍年数・入団経路・生年月日を照合して足した xlsx）から、
+data/reference/real_age_birth_2022_2026.json を出す。xlsx はコミットしない（local_data/ に置く）。
+
+    python scripts/build_real_age_reference.py local_data/pawapuro-reference-2022-2026-draft.xlsx
+
+出すもの:
+- team_age_bands: 球団ごとの年齢帯の人数（外国人を含む全員、年末満年齢）。球団生成の年齢帯の目標（team.py）と構成の判定に使う。
+- domestic_age_per_team: 日本人の年齢ごとの1球団あたりの人数。球団生成の年齢帯の中の年齢の重みに使う。
+- birth_month_share: 日本人の誕生月の割合。
+- entry_age_counts: 入団経路 → 入団年齢（年末満年齢 − 在籍年数 + 1）→ 早生まれ（1〜3月生まれ）かどうかの人数。
+
+外国人は、入団経路が 海外球団経由・海外・空欄で、ドラフト区分が空欄の選手。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+APP_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(APP_DIR))
+
+from generator import team as team_lib  # noqa: E402
+
+DEFAULT_INPUT = APP_DIR / "local_data" / "pawapuro-reference-2022-2026-draft.xlsx"
+OUTPUT = APP_DIR / "data" / "reference" / "real_age_birth_2022_2026.json"
+SHEET = "選手一覧"
+ROUTES = ("高卒", "大卒", "社会人", "独立リーグ等")
+
+
+def load(path: Path) -> pd.DataFrame:
+    frame = pd.read_excel(path, sheet_name=SHEET)
+    route = frame["入団経路（分類）"]
+    frame["foreign"] = (route.isna() | route.isin(["海外球団経由", "海外"])) & frame["ドラフト区分"].isna()
+    frame["age"] = pd.to_numeric(frame["年末満年齢"], errors="coerce")
+    frame["years"] = pd.to_numeric(frame["NPB在籍年数（年目）"], errors="coerce")
+    frame["month"] = pd.to_datetime(frame["生年月日（年齢算出元）"], errors="coerce").dt.month
+    return frame
+
+
+def build(frame: pd.DataFrame) -> dict:
+    seasons = sorted(int(s) for s in frame["年版"].unique())
+    teams = frame[["年版", "球団"]].drop_duplicates()
+    team_count = len(teams)
+    known = frame[frame["age"].notna()]
+
+    band_rows = []
+    for (season, team), group in known.groupby(["年版", "球団"], sort=True):
+        row = {"season": int(season), "team": str(team), "total": int(len(frame[(frame["年版"] == season) & (frame["球団"] == team)]))}
+        for band, low, high in team_lib.AGE_BANDS:
+            row[band] = int(group["age"].between(low, high).sum())
+        band_rows.append(row)
+
+    domestic = known[~known["foreign"]]
+    per_age = (domestic.groupby("age").size() / team_count).sort_index()
+    months = domestic["month"].dropna().astype(int)
+    month_share = (months.value_counts(normalize=True).sort_index()).round(4)
+
+    entry = domestic.dropna(subset=["years", "month"]).copy()
+    entry["entry_age"] = (entry["age"] - entry["years"] + 1).astype(int)
+    entry["early"] = entry["month"] <= 3
+    entry_counts: dict[str, dict[str, dict[str, int]]] = {}
+    for route in ROUTES:
+        rows = entry[entry["入団経路（分類）"] == route]
+        bucket: dict[str, dict[str, int]] = {}
+        for entry_age, group in rows.groupby("entry_age", sort=True):
+            bucket[str(int(entry_age))] = {"early": int(group["early"].sum()), "late": int((~group["early"]).sum())}
+        entry_counts[route] = bucket
+
+    return {
+        "source": "パワプロ2022〜2026年版の参照データ（年末満年齢・NPB在籍年数・入団経路・生年月日を照合したもの）",
+        "age_basis": "各年版の12月31日時点の満年齢",
+        "foreign_rule": "入団経路が 海外球団経由・海外・空欄で、ドラフト区分が空欄の選手を外国人とする",
+        "seasons": seasons,
+        "teams": team_count,
+        "players": int(len(frame)),
+        "domestic_players": int((~frame["foreign"]).sum()),
+        "team_age_bands": band_rows,
+        "domestic_age_per_team": {str(int(age)): round(float(value), 4) for age, value in per_age.items()},
+        "birth_month_share": {str(int(month)): float(value) for month, value in month_share.items()},
+        "entry_age_counts": entry_counts,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("input", nargs="?", default=str(DEFAULT_INPUT))
+    parser.add_argument("--output", default=str(OUTPUT))
+    args = parser.parse_args()
+    data = build(load(Path(args.input)))
+    Path(args.output).write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"{args.output}: {data['teams']}球団・{data['players']}件（日本人 {data['domestic_players']}件）")
+
+
+if __name__ == "__main__":
+    main()
