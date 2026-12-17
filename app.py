@@ -25,7 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
-from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield, veteran_first_base, veteran_shortstop, mid_position_mix, role_years_mix, tenure_source_mix
+from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield, veteran_first_base, veteran_shortstop, mid_position_mix, role_years_mix, tenure_source_mix, seventh_year_fielder
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -10731,7 +10731,39 @@ def adjust_team_tenure_source_mix(domestic_players, foreign_players, master, pro
         return
 
 
-def redraw_team_native_slot(slot, master, profile, career, age, label, draw, names, seeds, *, role):
+def adjust_team_seventh_year_fielder(domestic_players, foreign_players, master, profile, team_seed):
+    """Improve 7th-year youth in a few clubs without redrawing 5th-year or older-age cards."""
+    source, peers = seventh_year_fielder.options(domestic_players, team_tenure_routes)
+    rng = make_sub_rng(team_seed, "team_seventh_year_fielder_v1")
+    if not source or rng.random() >= 0.85:
+        return
+    i = rng.choice(source)
+    slot = domestic_players[i]
+    jobs = [(i, 7)]
+    if peers:
+        same_pos = [j for j in peers if domestic_players[j]["position"] == slot["position"]]
+        jobs.append((rng.choice(same_pos or peers), 8))
+    names = {p["name"] for p in (*domestic_players, *foreign_players)}
+    seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
+    changes = []
+    for index, new_year in jobs:
+        old = domestic_players[index]
+        draw = make_sub_rng(team_seed, f"team_seventh_year_fielder_slot_v1:{old['seed']}:{new_year}")
+        new = redraw_team_native_slot(
+            old, master, profile, (new_year, "高卒"), old["age"], old["player_class"],
+            draw, names, seeds, role="野手", match_same_archetype=True,
+        )
+        if new is None:
+            return
+        adjust_team_mid_outfield_first_pitch([new], master)
+        new.update({key: old[key] for key in ("team_seed", "roster_index", "roster_group", "roster_year", "uniform_number")})
+        changes.append((old, new))
+    for old, new in changes:
+        old.clear()
+        old.update(new)
+
+
+def redraw_team_native_slot(slot, master, profile, career, age, label, draw, names, seeds, *, role, match_same_archetype=False):
     spec = age, label, slot["position"], slot["batting_throwing"]
     def match_pitcher_aptitude(info):
         return info.get("stage") in ("early", "type") or all(
@@ -10744,6 +10776,9 @@ def redraw_team_native_slot(slot, master, profile, career, age, label, draw, nam
             continue
         slot_options = ({"team_pitcher_slot": spec, "accept": match_pitcher_aptitude}
                         if role == "投手" else {"team_fielder_slot": spec})
+        if role == "野手" and match_same_archetype:
+            slot_options["accept"] = lambda info: (info.get("stage") != "type"
+                                                   or info.get("archetype") == slot["archetype"])
         new = generate_player(role, "架空球団用", master, seed=seed, used_names=set(names),
                               team_profile=profile, team_career=career, **slot_options)
         if new is None or new["nationality"] != "日本" or new["name"] in names:
@@ -11244,6 +11279,7 @@ def _generate_team_once(
         adjust_team_catcher_age_balance(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_role_years_mix(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_tenure_source_mix(domestic_players, foreign_players, master, profile, team_seed)
+        adjust_team_seventh_year_fielder(domestic_players, foreign_players, master, profile, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
