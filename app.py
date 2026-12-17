@@ -13987,7 +13987,8 @@ def back_name_display(player: dict[str, Any]) -> str:
     return registered_surname_roman(player).upper() or "－"
 
 
-GAME_REFERENCE_MONTH_DAY = (4, 1)  # 保存されている年齢は「ゲーム内の年」の4月1日時点の満年齢とみなす
+# 保存されている年齢は「ゲーム内の年」の12月31日時点の満年齢（年末満年齢）とみなす。実在の参照データと入団年齢
+# （高卒19歳・大卒23歳、早生まれは1歳若い）が年末満年齢なので、生年は「ゲーム内の年 − 年齢」になる。
 DISPLAY_SETTINGS_PATH = DATA_DIR / "config" / "display_settings.json"
 GAME_YEAR_KEY = "display_game_year"
 
@@ -14017,7 +14018,7 @@ def current_game_year() -> int:
 
 
 def birthday_with_year_display(player: dict[str, Any], game_year: int) -> str:
-    """「2002年6月30日」形式。年齢を基準日（ゲーム内の年の4月1日）時点の満年齢として生年を逆算する。"""
+    """「2003年6月30日」形式。年齢をゲーム内の年の12月31日時点の満年齢として生年を逆算する（生年 ＝ ゲーム内の年 − 年齢）。"""
     month, day = int(player.get("birth_month") or 0), int(player.get("birth_day") or 0)
     if not month or not day:
         return ""
@@ -14025,7 +14026,7 @@ def birthday_with_year_display(player: dict[str, Any], game_year: int) -> str:
         age = int(player.get("age"))
     except (TypeError, ValueError):
         return birthday_display(player)
-    year = int(game_year) - age - (1 if (month, day) > GAME_REFERENCE_MONTH_DAY else 0)
+    year = int(game_year) - age
     if (month, day) == (2, 29) and not calendar.isleap(year):
         day = 28
     return f"{year}年{month}月{day}日"
@@ -14968,7 +14969,7 @@ def render_generation_sidebar() -> tuple[str, str, int, str]:
             step=1,
             key=GAME_YEAR_KEY,
             on_change=persist_game_year,
-            help="プロフィールの誕生日に付ける生年の計算にだけ使います（年齢は4月1日時点の満年齢とみなします）。生成結果・保存データには影響しません。",
+            help="プロフィールの誕生日に付ける生年の計算にだけ使います（年齢はその年の12月31日時点の満年齢とみなします）。生成結果・保存データには影響しません。",
         )
     return role, category, int(count), seed_text
 
