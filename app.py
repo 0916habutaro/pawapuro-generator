@@ -10788,6 +10788,76 @@ def adjust_team_starter_year_balance(domestic_players, foreign_players, master, 
         return
 
 
+def adjust_team_starter_year_followup(domestic_players, foreign_players, master, profile, team_seed):
+    """Apply separate role-slot and career corrections, leaving total starter slots fixed."""
+    def apply(options, key, rate):
+        rng = make_sub_rng(team_seed, key)
+        if not options or rng.random() >= rate:
+            return ()
+        options = list(options)
+        for _ in range(min(3, len(options))):
+            idx = rng.choices(range(len(options)), weights=[w for _, w in options])[0]
+            jobs, _ = options.pop(idx)
+            names = {p["name"] for p in (*domestic_players, *foreign_players)}
+            seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
+            updates = []
+            for slot, spec, (age, year, route) in jobs:
+                draw = make_sub_rng(team_seed, f"{key}:{slot['seed']}:{spec['position']}:{age}:{year}:{route}")
+                new = redraw_team_native_slot(
+                    spec, master, profile, (year, route), age, slot["player_class"], draw, names, seeds, role="投手",
+                )
+                if new is None:
+                    break
+                new.update({key: slot[key] for key in ("team_seed", "roster_index", "roster_group", "roster_year", "uniform_number")})
+                updates.append((slot, new))
+            if len(updates) != len(jobs):
+                continue
+            _apply_native_pitcher_slot_adjustments([new for _, new in updates])
+            for old, new in updates:
+                old.clear()
+                old.update(new)
+            return tuple(slot["roster_index"] for slot, _ in updates)
+        return ()
+
+    left = starter_year_balance.left_rotation_options(domestic_players)
+    left_jobs = [
+        ([(slot, {**slot, "position": role["position"],
+                  **{k: role[k] for k in PITCHER_APTITUDE_KEYS}},
+           (career["age"], career["npb_years"], career["entry_route"]))
+          for slot, career, role in plan], weight)
+        for plan, weight in left
+    ]
+    # Independent RNGs prevent either correction from changing the other's draw.
+    left_slots = apply(left_jobs, "team_left_rotation_followup_v1", 0.90)
+    class_weights = team_class_weights_by_age(profile, "投手")
+    right = starter_year_balance.right_college_followup_options(
+        domestic_players, team_tenure_routes,
+        lambda age, label: dict(class_weights.get(age, ())).get(label, 0) > 0,
+        excluded_slots=left_slots,
+    )
+    right_jobs = [([(slot, slot, career) for slot, career in plan], weight) for plan, weight in right]
+    right_slots = apply(right_jobs, "team_right_college_starter_followup_v1", 0.88)
+
+    if make_sub_rng(team_seed, "team_rotation_depth_apply_v1").random() >= 0.50:
+        return
+
+    young, middle = starter_year_balance.rotation_depth_options(
+        domestic_players, team_tenure_routes, excluded_slots=(*left_slots, *right_slots),
+    )
+
+    def depth_jobs(options):
+        return [
+            ([(slot, {**slot, "position": role["position"],
+                      **{k: role[k] for k in PITCHER_APTITUDE_KEYS}}, career)
+              for slot, role, career in plan], weight)
+            for plan, weight in options
+        ]
+
+    if not apply(depth_jobs(young), "team_young_left_rotation_depth_v1", 0.92):
+        apply(depth_jobs(middle), "team_mid_rotation_depth_v1", 0.80)
+
+
+
 def adjust_team_seventh_year_fielder(domestic_players, foreign_players, master, profile, team_seed):
     """Improve 7th-year youth in a few clubs without redrawing 5th-year or older-age cards."""
     source, peers = seventh_year_fielder.options(domestic_players, team_tenure_routes)
@@ -11339,6 +11409,7 @@ def _generate_team_once(
         adjust_team_seventh_year_fielder(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_veteran_throwing(domestic_players)
         adjust_team_starter_year_balance(domestic_players, foreign_players, master, profile, team_seed)
+        adjust_team_starter_year_followup(domestic_players, foreign_players, master, profile, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
