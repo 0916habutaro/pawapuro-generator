@@ -34,9 +34,12 @@ class CollegeSecondBaseTest(unittest.TestCase):
 
         master = app.load_master_data()
         seed = 20288094  # Verified positive pair.
-        after = app.generate_team(seed, master=master)["players"]
-        with patch.object(app, "adjust_team_mid_college_second_base"):
-            before = app.generate_team(seed, master=master)["players"]
+        # Isolate the original pair: the later mix has its own integration tests
+        # and reacts to the result of this stage.
+        with patch.object(app, "adjust_team_mid_position_mix"):
+            after = app.generate_team(seed, master=master)["players"]
+            with patch.object(app, "adjust_team_mid_college_second_base"):
+                before = app.generate_team(seed, master=master)["players"]
         pairs = [(p, q) for p, q in zip(before, after) if p != q]
         self.assertEqual(len(before), len(after))
         self.assertEqual(len(pairs), 2)
