@@ -10657,6 +10657,15 @@ def adjust_team_third_year_catcher(domestic_players, foreign_players, master, pr
     )
 
 
+def adjust_team_catcher_age_balance(domestic_players, foreign_players, master, profile, team_seed):
+    """Correct the remaining catcher experience mix without changing club defense slots."""
+    adjust_team_native_career_pairs(
+        domestic_players, foreign_players, master, profile, team_seed,
+        mid_position_mix.catcher_age_balance_pair_options(domestic_players),
+        rng_key="team_catcher_age_balance_pair", rate=0.80, apply_young_college_arm=True,
+    )
+
+
 def adjust_team_native_career_pairs(domestic_players, foreign_players, master, profile, team_seed,
                                     weighted_options, *, rng_key, rate, apply_mid_outfield=False,
                                     apply_young_college_arm=False):
@@ -11137,6 +11146,7 @@ def _generate_team_once(
         adjust_team_veteran_shortstop(domestic_players, foreign_players, master, profile, team_seed, fielder_slots)
         adjust_team_mid_position_mix(domestic_players, foreign_players, master, profile, team_seed, fielder_slots)
         adjust_team_third_year_catcher(domestic_players, foreign_players, master, profile, team_seed)
+        adjust_team_catcher_age_balance(domestic_players, foreign_players, master, profile, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {

@@ -91,3 +91,31 @@ def third_year_catcher_pair_options(domestic):
               and p["batting_throwing"].startswith("右投")]
     return [((c, p), 1.5 if p["position"] == OUTFIELD else 1.0)
             for c in young for p in donors if same_low_number_band(c, p)]
+
+
+def catcher_age_balance_pair_options(domestic):
+    """Shift excess young college catcher allocation to an uncovered 11/13 slot."""
+    ps = fielders(domestic)
+    young = [p for p in ps if p["position"] == CATCHER and 1 <= p["npb_years"] <= 3]
+    if len(young) < 2:
+        return []
+    covered = {p["npb_years"] for p in ps if p["position"] == CATCHER}
+    # 2024–26: OF and 2B are both a little high at year 11, but
+    # OF is not high at year 13. Leave the existing year-12 rule alone.
+    older = {11: {OUTFIELD: 1.0, SECOND: 0.85}, 13: {SECOND: 1.4}}
+    result = []
+    for p in ps:
+        y = p["npb_years"]
+        weight = older.get(y, {}).get(p["position"], 0)
+        if not weight or y in covered or not p["batting_throwing"].startswith("右投"):
+            continue
+        for c in young:
+            if (c["entry_route"] != "大卒" or not c["batting_throwing"].startswith("右投")
+                    or not same_low_number_band(c, p)):
+                continue
+            # Year 3 as a whole is already short on OF and above the
+            # reference at 2B. Don't use its catcher to add another 2B.
+            if c["npb_years"] == 3 and p["position"] != OUTFIELD:
+                continue
+            result.append(((c, p), weight * (1.75 if c["npb_years"] == 3 else 1.0)))
+    return result
