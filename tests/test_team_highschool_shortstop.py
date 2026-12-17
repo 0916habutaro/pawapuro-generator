@@ -77,9 +77,11 @@ class RookieHighschoolShortstopTest(unittest.TestCase):
 
         changed = False
         for seed in range(20286001, 20286025):
-            with patch.object(app, "adjust_team_highschool_shortstop", without_rookie):
-                before = app.generate_team(seed, master=master)["players"]
-            after = app.generate_team(seed, master=master)["players"]
+            # Isolate the original pass; the later mix can respond to its result.
+            with patch.object(app, "adjust_team_role_years_mix"):
+                with patch.object(app, "adjust_team_highschool_shortstop", without_rookie):
+                    before = app.generate_team(seed, master=master)["players"]
+                after = app.generate_team(seed, master=master)["players"]
             if before == after:
                 continue
             pairs = [(a, b) for a, b in zip(before, after) if a != b]
