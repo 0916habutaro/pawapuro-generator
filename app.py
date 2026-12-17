@@ -25,7 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
-from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base
+from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -10535,8 +10535,26 @@ def finalize_team_same_tenure_society_second_base(players, proposals):
 def adjust_team_mid_college_second_base(domestic_players, foreign_players, master, profile, team_seed):
     """Allocate an eligible college third baseman to an existing second-base slot."""
     options = college_second_base.candidate_pairs(domestic_players)
-    rng = make_sub_rng(team_seed, "team_mid_college_second_base_v1")
-    if not options or rng.random() >= 0.85:
+    adjust_team_native_career_pairs(
+        domestic_players, foreign_players, master, profile, team_seed,
+        [(pair, college_second_base.pair_weight(pair)) for pair in options],
+        rng_key="team_mid_college_second_base", rate=0.85,
+    )
+
+
+def adjust_team_college_outfield(domestic_players, foreign_players, master, profile, team_seed):
+    """Nudge only the largest college-entry mid-career infield/OF discrepancies."""
+    adjust_team_native_career_pairs(
+        domestic_players, foreign_players, master, profile, team_seed,
+        college_outfield.options(domestic_players),
+        rng_key="team_college_outfield", rate=0.82, apply_mid_outfield=True,
+    )
+
+
+def adjust_team_native_career_pairs(domestic_players, foreign_players, master, profile, team_seed,
+                                    weighted_options, *, rng_key, rate, apply_mid_outfield=False):
+    rng = make_sub_rng(team_seed, f"{rng_key}_v1")
+    if not weighted_options or rng.random() >= rate:
         return
     class_weights = team_class_weights_by_age(profile, "野手")
 
@@ -10544,15 +10562,16 @@ def adjust_team_mid_college_second_base(domestic_players, foreign_players, maste
         return (any(k == p["player_class"] and w > 0 for k, w in class_weights.get(p["age"], []))
                 and p["entry_route"] in dict(team_tenure_routes(p["age"], p["npb_years"], p["player_class"])))
 
-    options = [(second, peer) for second, peer in options if legal(second) and legal(peer)]
-    weights = [college_second_base.pair_weight(pair) for pair in options]
+    legal_options = [(pair, weight) for pair, weight in weighted_options if all(legal(p) for p in pair)]
+    options = [pair for pair, _ in legal_options]
+    weights = [weight for _, weight in legal_options]
     old_names = {p["name"] for p in (*domestic_players, *foreign_players)}
     old_seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
 
     def redraw(slot, source, names, seeds):
         career = source["npb_years"], source["entry_route"]
         spec = source["age"], source["player_class"], slot["position"], slot["batting_throwing"]
-        draw = make_sub_rng(team_seed, f"team_mid_college_second_base_slot_v1:{slot['seed']}:{source['seed']}")
+        draw = make_sub_rng(team_seed, f"{rng_key}_slot_v1:{slot['seed']}:{source['seed']}")
         for _ in range(24):
             seed = draw.randrange(SEED_MAX)
             if seed in seeds:
@@ -10577,13 +10596,15 @@ def adjust_team_mid_college_second_base(domestic_players, foreign_players, maste
         second, peer = options.pop(idx)
         weights.pop(idx)
         names, seeds = set(old_names), set(old_seeds)
-        mid_second = redraw(second, peer, names, seeds)
-        if mid_second is None:
+        mid_primary = redraw(second, peer, names, seeds)
+        if mid_primary is None:
             continue
-        veteran_third = redraw(peer, second, names, seeds)
-        if veteran_third is None:
+        veteran_secondary = redraw(peer, second, names, seeds)
+        if veteran_secondary is None:
             continue
-        for old, new in ((second, mid_second), (peer, veteran_third)):
+        if apply_mid_outfield:
+            adjust_team_mid_outfield_first_pitch([mid_primary], master)
+        for old, new in ((second, mid_primary), (peer, veteran_secondary)):
             new.update({key: old[key] for key in ("team_seed", "roster_index", "roster_group",
                                                   "roster_year", "uniform_number")})
             old.clear()
@@ -11001,6 +11022,7 @@ def _generate_team_once(
         adjust_team_mid_college_second_base(domestic_players, foreign_players, master, profile, team_seed)
         if society_second_base_proposals:
             finalize_team_same_tenure_society_second_base(domestic_players, society_second_base_proposals)
+        adjust_team_college_outfield(domestic_players, foreign_players, master, profile, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
