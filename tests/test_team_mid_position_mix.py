@@ -51,16 +51,16 @@ class MidPositionMixTest(unittest.TestCase):
         import app
 
         m = app.load_master_data()
-        # 入団経路を役割・ポジションに合わせてから（年齢・年数・入団経路の偏り_2026-12-17.md の3）、捕手の組と
-        # 中堅の守備位置の振り替え（ここでは11年目の外野手→一塁手）が同じ球団で起きる seed にした。
-        seed = 20300796
+        # 投手の年齢を実在に合わせてから（年齢帯の目標を野手・投手に分けた）、捕手の組と中堅の守備位置の振り替えが
+        # 同じ球団で起きる seed は400球団で1つだけで、捕手と年数を入れ替えた外野手が、そのまま一塁手へ振り替わる。
+        seed = 20301333
         with patch.object(app, "adjust_team_mid_position_mix"):
             before = app.generate_team(seed, master=m)
         after = app.generate_team(seed, master=m)
         changes = [(p,q) for p,q in zip(before["players"],after["players"],strict=True) if p != q]
         self.assertEqual({(p["position"],q["position"],p["npb_years"],q["npb_years"]) for p,q in changes},
-                         {(mm.CATCHER,mm.CATCHER,2,12),(mm.OUTFIELD,mm.OUTFIELD,12,2),(mm.OUTFIELD,mm.FIRST,11,11)})
-        self.assertEqual(len(changes), 3)
+                         {(mm.CATCHER,mm.CATCHER,11,1),(mm.OUTFIELD,mm.FIRST,1,11)})
+        self.assertEqual(len(changes), 2)
         for p,q in changes:
             self.assertEqual((p["uniform_number"],p["batting_throwing"]),(q["uniform_number"],q["batting_throwing"]))
             self.assertEqual(p["roster_index"],q["roster_index"])
@@ -75,7 +75,7 @@ class MidPositionMixTest(unittest.TestCase):
         import app
 
         m=app.load_master_data()
-        seed=20300340
+        seed=20300448
         with patch.object(app, "adjust_team_mid_position_mix"):
             before = app.generate_team(seed, master=m)
         after = app.generate_team(seed, master=m)

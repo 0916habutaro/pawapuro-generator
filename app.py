@@ -49,6 +49,7 @@ from generator.team import (
     load_real_age_birth,
     real_composition_range,
     real_domestic_age_weights,
+    real_role_age_band_factors,
     round_expected_counts,
     team_composition_counts,
     team_rating_metrics,
@@ -108,6 +109,34 @@ FICTIONAL_ROSTER_AGE_WEIGHTS = [
 TEAM_ROSTER_AGE_WEIGHTS = [
     (age, dict(real_domestic_age_weights()).get(age, 0.0) * 100) for age, _weight in FICTIONAL_ROSTER_AGE_WEIGHTS
 ]
+# 球団生成だけ：役割ごとの年齢の重み。TEAM_ROSTER_AGE_WEIGHTS に、年齢帯ごとの「役割の割合 ÷ 全体の割合」を掛ける
+# （実在の投手は野手より若い）。野手を先に作るので、同じ重みだと残った年長・若手の枠が投手に回り、投手が年長に寄っていた。
+TEAM_ROLE_AGE_BAND_FACTORS = real_role_age_band_factors()
+TEAM_FIELDER_AGE_OVERFLOW_RATE = 0.05
+
+
+def fielder_age_band_targets(age_targets: dict[str, int], fielders: int) -> dict[str, int]:
+    """国内野手の年齢帯の目標人数。球団の年齢帯の目標 × 野手の倍率で配り、最大剰余で整数にする（残りが投手）。"""
+    factors = TEAM_ROLE_AGE_BAND_FACTORS["野手"]
+    weights = {band: max(0, count) * factors.get(band, 1.0) for band, count in age_targets.items()}
+    total = sum(weights.values())
+    if fielders <= 0 or total <= 0:
+        return {band: 0 for band in age_targets}
+    raw = {band: fielders * weight / total for band, weight in weights.items()}
+    out = {band: min(int(value), max(0, age_targets[band])) for band, value in raw.items()}
+    for band in sorted(raw, key=lambda b: (out[b] - raw[b], list(raw).index(b))):
+        if sum(out.values()) >= fielders:
+            break
+        if out[band] < age_targets[band]:
+            out[band] += 1
+    return out
+
+
+def team_role_age_weights(role: str) -> list[tuple[int, float]]:
+    factors = TEAM_ROLE_AGE_BAND_FACTORS["投手" if role == "投手" else "野手"]
+    return [(age, weight * factors.get(age_band_of(age), 1.0)) for age, weight in TEAM_ROSTER_AGE_WEIGHTS]
+
+
 # 架空球団（日本人）野手のポジション比率。実在12球団（2022〜2026）の日本人野手に合わせる。
 # 捕手は1球団7人前後、一塁手は他ポジションからのサブポジで賄うため少ない。
 FICTIONAL_FIELDER_POSITION_WEIGHTS = [("捕手", 21.5), ("一塁手", 5.5), ("二塁手", 10.5), ("三塁手", 11.5), ("遊撃手", 17.5), ("外野手", 33.5)]
@@ -867,7 +896,7 @@ DRAFT_SOURCE_AGE_WEIGHTS = {
 # 実在で0人の経路は0のまま（年齢と矛盾する経路を作らない）。「その他」は実在0.1〜0.2%なので、全年齢で小さな一定の重みにする。
 FICTIONAL_ENTRY_ROUTES = ("高卒", "大卒", "社会人", "独立・クラブ", "その他")
 REAL_ROUTE_AGE_BANDS = (("18-19", 0, 19), ("20-21", 20, 21), ("22", 22, 22), ("23", 23, 23), ("24-25", 24, 25),
-                        ("26", 26, 26), ("27-30", 27, 30), ("31-34", 31, 34), ("35+", 35, 200))
+                        ("26", 26, 26), ("27-28", 27, 28), ("29-30", 29, 30), ("31-32", 31, 32), ("33-34", 33, 34), ("35+", 35, 200))
 REAL_ROUTE_AGE_PRIOR = 10.0
 FICTIONAL_OTHER_ROUTE_WEIGHT = 0.3
 # 実在で人数のある経路の最低の重み（100あたり）。役割ごとの割合が0でも、球団生成の年数調整で選べるようにする。
@@ -9788,7 +9817,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
         team_mode = team_profile is not None and category == "架空球団用"
         if team_mode:
             # 重みを変えても weighted_choice の乱数消費は1回で変わらない
-            age = weighted_choice(rng, team_profile.age_weight_items(TEAM_ROSTER_AGE_WEIGHTS))
+            age = weighted_choice(rng, team_profile.age_weight_items(team_role_age_weights(role)))
             if forced_slot is not None:
                 age = forced_slot[0]
         else:
@@ -10315,13 +10344,18 @@ def team_type_weights_by_age(profile: TeamProfile, role: str) -> dict[int, list[
     return {age: archetype_weight_items(role, "架空球団用", age, multipliers=multipliers) for age, _weight in FICTIONAL_ROSTER_AGE_WEIGHTS}
 
 
-def team_expected_counts(profile: TeamProfile, items_by_age: dict[int, list[tuple[str, int]]], count: int, age_targets: dict[str, int]) -> dict[str, float]:
+def team_expected_counts(profile: TeamProfile, items_by_age: dict[int, list[tuple[str, int]]], count: int, age_targets: dict[str, int],
+                         role: str | None = None) -> dict[str, float]:
     """国内選手の区分（選手格・型）ごとの人数の期待値。
 
     年齢帯の目標人数の割合で年齢帯を選び、年齢帯の中は年齢の重み（若手育成・ベテラン重視の傾きを含む）、
     区分は items_by_age の重み（年齢による制限・戦力レベル・カラーの倍率を含む）で選んだときの値。
     """
     expected: dict[str, float] = {}
+    if role is not None:
+        # 役割ごとの年齢帯の割合（年齢帯の目標人数 × 役割の倍率）
+        factors = TEAM_ROLE_AGE_BAND_FACTORS["投手" if role == "投手" else "野手"]
+        age_targets = {band: value * factors.get(band, 1.0) for band, value in age_targets.items()}
     total = sum(max(0, value) for value in age_targets.values())
     if count <= 0 or total <= 0:
         return expected
@@ -10341,7 +10375,7 @@ def team_expected_counts(profile: TeamProfile, items_by_age: dict[int, list[tupl
 
 def team_class_expected(profile: TeamProfile, role: str, count: int, age_targets: dict[str, int]) -> dict[str, float]:
     """国内選手の選手格ごとの人数の期待値（team_expected_counts を参照）。"""
-    expected = team_expected_counts(profile, team_class_weights_by_age(profile, role), count, age_targets)
+    expected = team_expected_counts(profile, team_class_weights_by_age(profile, role), count, age_targets, role)
     return {label: expected.get(label, 0.0) for label in PLAYER_CLASSES}
 
 
@@ -11351,22 +11385,30 @@ def _generate_team_once(
         {role: team_class_expected(profile, role, count, age_targets) for role, count in role_counts.items()},
         role_counts, make_sub_rng(team_seed, CLASS_TARGET_NAMESPACE),
     )
-    age_weights = [(age, weight) for age, weight in profile.age_weight_items(TEAM_ROSTER_AGE_WEIGHTS) if weight > 0]
-    band_shares = {role: class_band_shares(age_weights, class_weights[role]) for role in role_counts}
+    age_weights = {role: [(age, weight) for age, weight in profile.age_weight_items(team_role_age_weights(role)) if weight > 0]
+                   for role in role_counts}
+    band_shares = {role: class_band_shares(age_weights[role], class_weights[role]) for role in role_counts}
     # 先読みで使う（選手格 → 入れてよい年齢帯）。likely は確率の低い組み合わせを除いたもの、possible は重みが正のもの全部
     likely_cells = {(role, label): {band for band, values in band_shares[role].items() if values.get(label, 0.0) >= TEAM_MODE_CLASS_BAND_MIN_SHARE}
                     for role in role_counts for label in PLAYER_CLASSES}
     possible_cells = {(role, label): {band for band, values in band_shares[role].items() if values.get(label, 0.0) > 0}
                       for role in role_counts for label in PLAYER_CLASSES}
     # 候補の自然な出やすさ（年齢帯・選手格）
-    age_weight_total = sum(weight for _age, weight in age_weights)
-    natural_band = {band: sum(weight for age, weight in age_weights if age_band_of(age) == band) / age_weight_total for band in age_targets}
-    natural_class = {role: {label: sum(natural_band[band] * band_shares[role].get(band, {}).get(label, 0.0) for band in natural_band) for label in PLAYER_CLASSES}
+    natural_band = {
+        role: {band: sum(weight for age, weight in items if age_band_of(age) == band) / sum(weight for _age, weight in items) for band in age_targets}
+        for role, items in age_weights.items()
+    }
+    # 間引きは球団全体の年齢の出やすさで割る（役割ごとの出やすさで割ると、役割の倍率が打ち消され、残り人数どおりの年齢になる）
+    team_age_items = [(age, weight) for age, weight in profile.age_weight_items(TEAM_ROSTER_AGE_WEIGHTS) if weight > 0]
+    natural_team_band = {band: sum(w for age, w in team_age_items if age_band_of(age) == band) / sum(w for _age, w in team_age_items)
+                         for band in age_targets}
+    natural_class = {role: {label: sum(natural_band[role][band] * band_shares[role].get(band, {}).get(label, 0.0) for band in natural_band[role]) for label in PLAYER_CLASSES}
                      for role in role_counts}
     # 型の目標人数（野手は全員の archetype、投手は先発の archetype ＝ 先発のポジションスタイル）
     type_counts = {"野手": role_counts["野手"], "先発": pitcher_slots["先発"]}
     type_expected = {
-        key: team_expected_counts(profile, team_type_weights_by_age(profile, "野手" if key == "野手" else "投手"), count, age_targets)
+        key: team_expected_counts(profile, team_type_weights_by_age(profile, "野手" if key == "野手" else "投手"), count, age_targets,
+                                  "野手" if key == "野手" else "投手")
         for key, count in type_counts.items()
     }
     type_rng = make_sub_rng(team_seed, TYPE_TARGET_NAMESPACE)
@@ -11381,6 +11423,8 @@ def _generate_team_once(
     namespace = TEAM_MODE_DOMESTIC_NAMESPACE if attempt == 0 else f"{TEAM_MODE_DOMESTIC_NAMESPACE}:tenure:{attempt}"
     seed_rng = make_sub_rng(team_seed, namespace)
     age_remaining = dict(age_targets)
+    # 野手を先に作るので、野手の年齢帯は野手の目標人数で間引く（投手には残りが回る）
+    fielder_age_remaining = fielder_age_band_targets(age_targets, sum(fielder_slots.values()))
     ss_goal = 0
     if roster_version == "young_ss_v2":
         ss_goal = young_ss_target(team_seed, fielder_slots["遊撃手"], age_targets["age_u22"])
@@ -11402,6 +11446,12 @@ def _generate_team_once(
         """残り人数 ÷ 自然な出やすさ を、残っている区分の中の最大で割った値（0〜1）。"""
         ratios = {name: count / natural[name] for name, count in remaining.items() if count > 0 and natural.get(name, 0.0) > 0}
         return ratios.get(key, 0.0) / max(ratios.values()) if ratios else 1.0
+
+    def age_thinning_rate(role: str, band: str) -> float:
+        if role == "野手" and age_remaining.get(band, 0) > 0:
+            # 野手の目標を使い切った年齢帯も、行き詰まらないよう少しだけ採る
+            return max(remaining_ratio(fielder_age_remaining, natural_band["野手"], band), TEAM_FIELDER_AGE_OVERFLOW_RATE)
+        return remaining_ratio(age_remaining, natural_band["投手"] if role == "投手" else natural_team_band, band)
 
     def type_accepts(info: dict[str, Any], slot: TeamSlot, level: int, thin: bool) -> bool:
         key = team_type_key(slot.role, slot.group)
@@ -11473,7 +11523,7 @@ def _generate_team_once(
                 # 自然な出やすさのままだと、出にくい選手格（スター級など）・年齢帯（〜22歳など）が最後まで残り、
                 # 最後の数人の抽選が長くなる。残り人数 ÷ 出やすさ に比例する確率で採り、残りの目標から順に引くのと同じにする
                 band = age_band_of(int(info.get("age") or 0))
-                rate = remaining_ratio(class_remaining[slot.role], natural_class[slot.role], player_class) * remaining_ratio(age_remaining, natural_band, band)
+                rate = remaining_ratio(class_remaining[slot.role], natural_class[slot.role], player_class) * age_thinning_rate(slot.role, band)
                 if accept_rng.random() >= rate:
                     return False
         if final and not type_accepts(info, slot, level, thin=False):
@@ -11485,7 +11535,7 @@ def _generate_team_once(
         open_classes = {label for label, count in class_remaining[role].items() if count > 0}
         return any(
             label in open_classes
-            for age, _weight in age_weights if age_remaining.get(age_band_of(age), 0) > 0
+            for age, _weight in age_weights[role] if age_remaining.get(age_band_of(age), 0) > 0
             for label, _value in class_weights[role][age]
         )
 
@@ -11535,6 +11585,8 @@ def _generate_team_once(
         used_names.add(str(chosen["name"]))
         band = age_band_of(int(chosen.get("age") or 0))
         age_remaining[band] = age_remaining.get(band, 0) - 1
+        if slot.role == "野手":
+            fielder_age_remaining[band] = fielder_age_remaining.get(band, 0) - 1
         player_class = str(chosen.get("player_class", ""))
         class_remaining[slot.role][player_class] = class_remaining[slot.role].get(player_class, 0) - 1
         chosen_type_key = team_type_key(slot.role, chosen.get("position"))

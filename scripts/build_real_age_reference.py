@@ -8,6 +8,7 @@ data/reference/real_age_birth_2022_2026.json を出す。xlsx はコミットし
 出すもの:
 - team_age_bands: 球団ごとの年齢帯の人数（外国人を含む全員、年末満年齢）。球団生成の年齢帯の目標（team.py）と構成の判定に使う。
 - domestic_age_per_team: 日本人の年齢ごとの1球団あたりの人数。球団生成の年齢帯の中の年齢の重みに使う。
+- domestic_role_band_share: 日本人の 全体・投手・野手 → 年齢帯（team.AGE_BANDS）の割合。球団生成で、役割ごとの年齢の重みに掛ける倍率（役割の割合 ÷ 全体の割合）に使う。
 - birth_month_share: 日本人の誕生月の割合。
 - entry_age_counts: 入団経路 → 入団年齢（年末満年齢 − 在籍年数 + 1）→ 早生まれ（1〜3月生まれ）かどうかの人数。
 - route_age_counts: 日本人の 役割（投手／野手）→ 年齢の区分 → 入団経路 の人数。
@@ -52,7 +53,7 @@ ROUTES = ("高卒", "大卒", "社会人", "独立リーグ等")
 ROUTE_NAMES = {"高卒": "高卒", "大卒": "大卒", "社会人": "社会人", "独立リーグ等": "独立・クラブ", "専門学校": "その他", "海外": "その他"}
 # 入団経路を年齢で分けるときの区分（app.fictional_entry_route_weights_for_age と同じ）
 ROUTE_AGE_BANDS = (("18-19", 0, 19), ("20-21", 20, 21), ("22", 22, 22), ("23", 23, 23), ("24-25", 24, 25), ("26", 26, 26),
-                   ("27-30", 27, 30), ("31-34", 31, 34), ("35+", 35, 200))
+                   ("27-28", 27, 28), ("29-30", 29, 30), ("31-32", 31, 32), ("33-34", 33, 34), ("35+", 35, 200))
 
 
 def route_age_band(age: float) -> str:
@@ -273,6 +274,10 @@ def build(frame: pd.DataFrame) -> dict:
 
     domestic = known[~known["foreign"]]
     per_age = (domestic.groupby("age").size() / team_count).sort_index()
+    role = domestic["投手／野手"].where(domestic["投手／野手"] == "投手", "野手")
+    role_band_share = {}
+    for name, part in (("全体", domestic), ("投手", domestic[role == "投手"]), ("野手", domestic[role == "野手"])):
+        role_band_share[name] = {band: round(float(part["age"].between(low, high).mean()), 4) for band, low, high in team_lib.AGE_BANDS}
     months = domestic["month"].dropna().astype(int)
     month_share = (months.value_counts(normalize=True).sort_index()).round(4)
 
@@ -304,6 +309,7 @@ def build(frame: pd.DataFrame) -> dict:
         "domestic_players": int((~frame["foreign"]).sum()),
         "team_age_bands": band_rows,
         "domestic_age_per_team": {str(int(age)): round(float(value), 4) for age, value in per_age.items()},
+        "domestic_role_band_share": role_band_share,
         "birth_month_share": {str(int(month)): float(value) for month, value in month_share.items()},
         "entry_age_counts": entry_counts,
         "route_age_counts": nested_counts(routed, ["role", "age_band", "route"]),

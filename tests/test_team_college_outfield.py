@@ -44,7 +44,7 @@ class CollegeOutfieldAllocationTest(unittest.TestCase):
         from generator.tenure_floor import tenure_shortfall
 
         m=app.load_master_data()
-        for seed,year,infield in ((20292045,5,"三塁手"),(20292067,4,"遊撃手")):
+        for seed,year,infield in ((20292343,5,"三塁手"),(20292220,4,"遊撃手")):
             a=app.generate_team(seed,master=m)["players"]
             with patch.object(app,"adjust_team_college_outfield"):
                 b=app.generate_team(seed,master=m)["players"]

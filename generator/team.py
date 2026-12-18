@@ -263,6 +263,16 @@ def real_domestic_age_weights() -> list[tuple[int, float]]:
     return sorted((int(age), float(value)) for age, value in per_age.items())
 
 
+def real_role_age_band_factors() -> dict[str, dict[str, float]]:
+    """実在（2022〜2026年版）の日本人の、役割ごとの年齢帯の割合 ÷ 全体の割合（役割 → 年齢帯 → 倍率）。
+    実在の投手は野手より若い（34歳以上 投手8%・野手11%）。"""
+    shares = load_real_age_birth()["domestic_role_band_share"]
+    return {
+        role: {band: shares[role][band] / shares["全体"][band] if shares["全体"][band] else 1.0 for band in shares["全体"]}
+        for role in ("投手", "野手")
+    }
+
+
 def real_composition_values(column: str) -> list[float]:
     """構成項目の実在の値。抑え・先発の適性は2022〜2025年版。
     年齢帯は2022〜2026年版の60球団の年末満年齢（外国人を含む全員。real_age_birth_2022_2026.json）を使う。"""
@@ -381,6 +391,12 @@ def real_age_band_shares() -> dict[str, float]:
     return {band: value / total for band, value in means.items()}
 
 
+def real_domestic_age_band_shares() -> dict[str, float]:
+    """実在（2022〜2026年版60球団、年末満年齢）の日本人の年齢帯ごとの割合。"""
+    shares = load_real_age_birth()["domestic_role_band_share"]["全体"]
+    return {band: float(shares[band]) for band, _low, _high in AGE_BANDS}
+
+
 def age_band_tilts(base_items: list[tuple[int, float]], tilted_items: list[tuple[int, float]]) -> dict[str, float]:
     """年齢の重みを傾けたとき（若手育成・ベテラン重視）の、年齢帯ごとの重みの増減の比。"""
     base = {band: 0.0 for band, _low, _high in AGE_BANDS}
@@ -400,17 +416,16 @@ def age_band_targets(
 ) -> dict[str, int]:
     """国内選手の年齢帯ごとの目標人数を作る。
 
-    球団全体（外国人を含む）の年齢帯の割合を実在に合わせ、そこから先に作った外国人の分を引く。
+    実在の日本人の年齢帯の割合（2022〜2026年版60球団、年末満年齢）に合わせる。以前は球団全体（外国人を含む）の割合から
+    先に作った外国人の分を引いていたが、生成の外国人が実在より若い（34歳以上が1球団0.55人、実在0.77人）分だけ
+    国内選手が年長に寄っていた。foreign_counts は使わない（呼び出し側との互換のため残す）。
     若手育成・ベテラン重視の傾きは、年齢帯の割合にかける。最後に隣の年齢帯と1人入れ替えて揺らす。
     """
-    shares = real_age_band_shares()
+    shares = real_domestic_age_band_shares()
     tilts = age_band_tilts(base_age_items, tilted_age_items)
     weighted = {band: shares[band] * tilts[band] for band in shares}
     whole = sum(weighted.values()) or 1.0
-    total = domestic_count + sum(foreign_counts.get(band, 0) for band in shares)
-    expected = {band: max(0.0, total * weighted[band] / whole - foreign_counts.get(band, 0)) for band in shares}
-    scale = domestic_count / (sum(expected.values()) or 1.0)
-    expected = {band: value * scale for band, value in expected.items()}
+    expected = {band: domestic_count * weighted[band] / whole for band in shares}
     targets = {band: int(math.floor(value)) for band, value in expected.items()}
     remainder = sorted(expected, key=lambda band: expected[band] - targets[band], reverse=True)
     for band in remainder[: domestic_count - sum(targets.values())]:

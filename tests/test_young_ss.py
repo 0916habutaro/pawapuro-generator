@@ -9,7 +9,7 @@ import app  # noqa: E402
 
 
 def generated(**kwargs):
-    team = app.generate_team(20271001, **kwargs)
+    team = app.generate_team(20271124, **kwargs)
     team.pop("elapsed_seconds")
     return team
 

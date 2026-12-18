@@ -103,7 +103,7 @@ class TestTeamStarterYearFollowup(unittest.TestCase):
         master=app.load_master_data()
         # 年齢帯の目標を2022〜2026年版の年末満年齢にしてから（年齢・年数・入団経路の偏り_2026-12-17.md）、左右の両方が
         # 同じ球団で起きる seed が見つからない（760球団で0）ので、左（役割の入れ替え2人）と右（3人）を別の球団で確かめる。
-        for seed,changed,moved in ((20315020,2,2),(20315039,3,0)):
+        for seed,changed,moved in ((20315128,2,2),(20315118,3,0)):
             with self.subTest(seed=seed):
                 with patch.object(app.starter_year_balance,"rotation_depth_options",return_value=([], [])):
                     with patch.object(app,"adjust_team_starter_year_followup",return_value=None):

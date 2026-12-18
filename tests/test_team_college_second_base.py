@@ -33,7 +33,7 @@ class CollegeSecondBaseTest(unittest.TestCase):
         from collections import Counter
 
         master = app.load_master_data()
-        seed = 20288094  # Verified positive pair.
+        seed = 20288112  # Verified positive pair.
         # Isolate the original pair: the later mix has its own integration tests
         # and reacts to the result of this stage.
         with patch.object(app, "adjust_team_mid_position_mix"):
