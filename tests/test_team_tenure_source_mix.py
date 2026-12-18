@@ -32,9 +32,13 @@ class TenureSourceMixTest(unittest.TestCase):
     def test_entry_point_keeps_slot_and_age_for_right_reliever(self):
         import app
         m=app.load_master_data(); seed=20308030
-        with patch.object(app,"adjust_team_tenure_source_mix"):
-            before=app.generate_team(seed,master=m)
-        after=app.generate_team(seed,master=m)
+        # この比較は前段の補正単独の動きを確認する。後段の補正は両側で止める。
+        with (patch.object(app, "adjust_team_residual_pitcher_mix"),
+              patch.object(app, "adjust_team_veteran_right_relief_third_pitch"),
+              patch.object(app, "adjust_team_veteran_cautious_stealing")):
+            with patch.object(app, "adjust_team_tenure_source_mix"):
+                before = app.generate_team(seed, master=m)
+            after = app.generate_team(seed, master=m)
         pairs=[(p,q) for p,q in zip(before["players"],after["players"],strict=True) if p!=q]
         self.assertEqual(len(pairs),1)
         p,q=pairs[0]
