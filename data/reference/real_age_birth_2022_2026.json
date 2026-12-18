@@ -1244,6 +1244,70 @@
   "entry": {
    "other_share": 0.0016,
    "gap25_share": 0.0327
+  },
+  "tenure": {
+   "teams": 60,
+   "unknown_players": 84,
+   "bands": {
+    "1": {
+     "share_mean": 0.1035,
+     "share_sd": 0.0191,
+     "count_mean": 6.267,
+     "count_sd": 1.148
+    },
+    "2": {
+     "share_mean": 0.1052,
+     "share_sd": 0.0189,
+     "count_mean": 6.383,
+     "count_sd": 1.195
+    },
+    "3": {
+     "share_mean": 0.1034,
+     "share_sd": 0.023,
+     "count_mean": 6.283,
+     "count_sd": 1.485
+    },
+    "4-5": {
+     "share_mean": 0.1901,
+     "share_sd": 0.0347,
+     "count_mean": 11.55,
+     "count_sd": 2.251
+    },
+    "6-8": {
+     "share_mean": 0.2274,
+     "share_sd": 0.04,
+     "count_mean": 13.783,
+     "count_sd": 2.478
+    },
+    "9-11": {
+     "share_mean": 0.1445,
+     "share_sd": 0.0342,
+     "count_mean": 8.733,
+     "count_sd": 1.965
+    },
+    "12-15": {
+     "share_mean": 0.0828,
+     "share_sd": 0.0334,
+     "count_mean": 5.017,
+     "count_sd": 2.046
+    },
+    "16+": {
+     "share_mean": 0.0432,
+     "share_sd": 0.0191,
+     "count_mean": 2.617,
+     "count_sd": 1.151
+    }
+   },
+   "veteran_share": {
+    "投手": {
+     "share": 0.1032,
+     "n": 1793
+    },
+    "野手": {
+     "share": 0.148,
+     "n": 1845
+    }
+   }
   }
  }
 }

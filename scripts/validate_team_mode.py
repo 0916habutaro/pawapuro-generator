@@ -40,6 +40,7 @@ sys.path.insert(0, str(APP_DIR / "scripts"))
 import pandas as pd  # noqa: E402
 
 from generator import team as team_lib  # noqa: E402
+from generator import tenure_floor  # noqa: E402
 from generator.rating import player_rating  # noqa: E402
 from generator.real_data import attach_real_details, real_player_to_rating_dict  # noqa: E402
 
@@ -145,6 +146,10 @@ def _team_record(team: dict[str, Any]) -> dict[str, Any]:
                 "entry_age": int(p.get("pro_entry_age") or 0), "month": int(p.get("birth_month") or 0),
             }
             for p in domestic if p.get("nationality") == "日本"
+        ],
+        "tenure_rows": [
+            {"role": p.get("role"), "years": int(p.get("npb_years") or 0)}
+            for p in players if tenure_floor.is_counted(p)
         ],
         "uniform_rows": [
             {
@@ -1053,6 +1058,71 @@ def career_tables(records: list[dict[str, Any]]) -> tuple[pd.DataFrame, Checks]:
     return pd.DataFrame(table), C
 
 
+TENURE_SECTION = "プロ年数（日本人）"
+TENURE_BANDS = (("1", "1年目", 1, 1), ("2", "2年目", 2, 2), ("3", "3年目", 3, 3), ("4-5", "4〜5年目", 4, 5), ("6-8", "6〜8年目", 6, 8),
+                ("9-11", "9〜11年目", 9, 11), ("12-15", "12〜15年目", 12, 15), ("16+", "16年目〜", 16, 99))
+# 区分ごとの割合の許容幅（%ポイント）。1年ずつの区分は狭く、まとめた区分は広くする
+TENURE_SHARE_TOLERANCE = {"single": 1.0, "multi": 1.5, "veteran": 2.0}
+TENURE_SD_RATIO = (0.8, 1.25)
+TENURE_VETERAN_YEAR = 12
+
+
+def _tenure_real() -> dict[str, Any]:
+    return team_lib.load_real_age_birth()["check_references"]["tenure"]
+
+
+def tenure_tables(records: list[dict[str, Any]]) -> tuple[pd.DataFrame, Checks]:
+    """球団ごとの日本人の年数の区分の割合・散らばり、年数ごとの上限・最低人数を実在（2022〜2026年版60チーム）と比べる。"""
+    C = Checks(SCRIPT)
+    real = _tenure_real()
+    key = f"{SCRIPT}.tenure"
+    teams = [record.get("tenure_rows", []) for record in records]
+    teams = [rows for rows in teams if rows]
+    if not teams:
+        return pd.DataFrame(), C
+    table = []
+    for band, label, low, high in TENURE_BANDS:
+        counts = [sum(low <= row["years"] <= high for row in rows) for rows in teams]
+        shares = [count / len(rows) for count, rows in zip(counts, teams)]
+        ref = real["bands"][band]
+        center = ref["share_mean"] * 100
+        tol = TENURE_SHARE_TOLERANCE["single" if low == high else "multi"]
+        value = statistics.fmean(shares) * 100
+        C.add(f"{key}.share.{band}", "実在", f"{label}の割合 {center - tol:.1f}〜{center + tol:.1f}%", value, center - tol, center + tol,
+              section=TENURE_SECTION, shown=f"{value:.1f}%", real=f"実在 {center:.1f}%（{real['teams']}チーム）")
+        ratio = statistics.stdev(counts) / ref["count_sd"] if len(counts) > 1 else math.nan
+        C.add(f"{key}.sd_ratio.{band}", "実在", f"{label}の人数の散らばり（SD比） {TENURE_SD_RATIO[0]}〜{TENURE_SD_RATIO[1]}", ratio,
+              *TENURE_SD_RATIO, section=TENURE_SECTION, shown=f"{ratio:.2f}", real=f"実在のSD {ref['count_sd']:.2f}人")
+        table.append({"区分": label, "生成の割合": round(value, 1), "実在の割合": round(center, 1),
+                      "生成の人数": round(statistics.fmean(counts), 2), "実在の人数": round(ref["count_mean"], 2),
+                      "SD比": round(ratio, 2)})
+    for role in ("投手", "野手"):
+        rows = [row for team in teams for row in team if row["role"] == role]
+        value = 100 * sum(row["years"] >= TENURE_VETERAN_YEAR for row in rows) / len(rows) if rows else math.nan
+        ref = real["veteran_share"][role]
+        center, tol = ref["share"] * 100, TENURE_SHARE_TOLERANCE["veteran"]
+        C.add(f"{key}.veteran.{role}", "実在", f"{role}の12年目以上の割合 {center - tol:.1f}〜{center + tol:.1f}%", value, center - tol, center + tol,
+              section=TENURE_SECTION, shown=f"{value:.1f}%", real=f"実在 {center:.1f}%（{ref['n']}人）")
+        table.append({"区分": f"{role}の12年目以上", "生成の割合": round(value, 1), "実在の割合": round(center, 1)})
+    over = sum(bool(tenure_floor.tenure_excess([{"roster_origin": "domestic", "nationality": "日本", "npb_years": row["years"]} for row in rows]))
+               for rows in teams)
+    short = sum(bool(tenure_floor.tenure_shortfall([{"roster_origin": "domestic", "nationality": "日本", "npb_years": row["years"]} for row in rows]))
+                for rows in teams)
+    C.add(f"{key}.over_maximum", "設計", "年数ごとの上限を超えた球団が0", over, None, 0, section=TENURE_SECTION, shown=f"{over}球団")
+    C.add(f"{key}.under_minimum", "設計", "年数ごとの最低人数を割った球団が0", short, None, 0, section=TENURE_SECTION, shown=f"{short}球団")
+    return pd.DataFrame(table), C
+
+
+def tenure_real_se() -> dict[str, float]:
+    """年数の割合の実在側の誤差（%ポイント）。区分は球団ごとの割合の標準偏差÷√チーム数、12年目以上は件数（二項分布）。"""
+    real = _tenure_real()
+    key = f"{SCRIPT}.tenure"
+    out = {f"{key}.share.{band}": 100 * real["bands"][band]["share_sd"] / math.sqrt(real["teams"]) for band, *_ in TENURE_BANDS}
+    for role, ref in real["veteran_share"].items():
+        out[f"{key}.veteran.{role}"] = 100 * math.sqrt(ref["share"] * (1 - ref["share"]) / ref["n"])
+    return out
+
+
 def career_real_se() -> dict[str, float]:
     """入団経路などの実在側の誤差（%ポイント）。割合は件数（二項分布）、差は2つの誤差の二乗和の平方根。"""
     real = _career_real()
@@ -1101,6 +1171,9 @@ def build(data: dict[str, list[dict[str, Any]]], real: dict[str, Any]) -> tuple[
     # --- 入団経路・入団年齢・誕生月
     tables["career"], career_checks = career_tables(main_records)
     C.extend(career_checks)
+    # --- プロ年数
+    tables["tenure"], tenure_checks = tenure_tables(main_records)
+    C.extend(tenure_checks)
     # --- 背番号
     tables["usage"], tables["bands"], uni = uniform_tables(main_records)
     C.extend(uniform_checks(uni))
@@ -1163,6 +1236,7 @@ def real_se_map(data: dict[str, list[dict[str, Any]]], boot: int) -> dict[str, f
         out.update(checklib.bootstrap_se(lambda metrics: strength_tables(strength_records, metrics)[2], real["metrics"], lambda f, rng: checklib.resample_frame(f, rng), n=boot, offset=True))
     out.update(uniform_real_se())
     out.update(career_real_se())
+    out.update(tenure_real_se())
     return out
 
 
@@ -1287,6 +1361,9 @@ def main() -> None:
         f"## {CAREER_SECTION}", "",
         "実在は2022〜2026年版の日本人（年末満年齢）。単位は%。", "",
         to_markdown(tables["career"]), "",
+        f"## {TENURE_SECTION}", "",
+        "実在は2022〜2026年版60チームの日本人（年数が空欄の選手を除く）。割合は球団ごとの割合の平均（%）、人数は1球団あたり。", "",
+        to_markdown(tables["tenure"]), "",
     ]
 
     # --- 戦力

@@ -339,3 +339,61 @@ def plan_second_year_floor_spread(players, planned, same_route_weight, rng):
         moves[index] = (2, route)
         counts[old] -= 1
     return moves
+
+
+# 年数ごとの人数の上限（外国人を除く1球団）。2022〜2026年版60チームの、1〜8年目と16年目以上は
+# 95%点、9〜15年目は最大（95%点では14・15年目が2人になり狭すぎるため）。
+TEAM_TENURE_MAXIMUMS = (8, 8, 9, 9, 8, 8, 7, 6, 9, 7, 6, 5, 4, 4, 3)
+TEAM_TENURE_VETERAN_YEAR = len(TEAM_TENURE_MAXIMUMS) + 1
+TEAM_TENURE_VETERAN_MAXIMUM = 5
+TENURE_CAP_MAX_STEP = 4
+
+
+def tenure_bucket(year):
+    return min(int(year), TEAM_TENURE_VETERAN_YEAR)
+
+
+def tenure_cap(bucket):
+    return TEAM_TENURE_VETERAN_MAXIMUM if bucket >= TEAM_TENURE_VETERAN_YEAR else TEAM_TENURE_MAXIMUMS[bucket - 1]
+
+
+def tenure_excess(players):
+    """上限を超えた年数（16年目以上はまとめて16）と、超えた人数。"""
+    counts = Counter(tenure_bucket(p["npb_years"]) for p in players if is_counted(p))
+    return {bucket: count - tenure_cap(bucket) for bucket, count in sorted(counts.items()) if count > tenure_cap(bucket)}
+
+
+def next_tenure_cap_move(players, routes_for, rng, excluded=()):
+    """上限を超えた年数の選手を1人、空きのある近い年数へ移す案（index, year, route）。
+
+    routes_for(player, year) はその年齢・選手格で取りうる経路と重み。移す先は上限まで、
+    移す元は上限を超えているので最低人数を割らない。同じ経路を保てる移し先と、近い年数を優先する。
+    """
+    excess = tenure_excess(players)
+    if not excess:
+        return None
+    counts = Counter(tenure_bucket(p["npb_years"]) for p in players if is_counted(p))
+    source = max(excess, key=lambda bucket: (excess[bucket], -bucket))
+    options = []
+    for index, player in enumerate(players):
+        if index in excluded or not is_counted(player) or tenure_bucket(player["npb_years"]) != source:
+            continue
+        old_year, old_route = int(player["npb_years"]), player["entry_route"]
+        for year in range(max(1, old_year - TENURE_CAP_MAX_STEP), old_year + TENURE_CAP_MAX_STEP + 1):
+            bucket = tenure_bucket(year)
+            room = tenure_cap(bucket) - counts[bucket]
+            if bucket == source or room <= 0:
+                continue
+            routes = routes_for(player, year)
+            if routes.get(old_route, 0) > 0:
+                route, weight = old_route, routes[old_route]
+            else:
+                alternatives = {r: w for r, w in routes.items() if r != "その他" and w >= 0.25}
+                if not alternatives:
+                    continue
+                route = max(alternatives, key=alternatives.__getitem__)
+                weight = alternatives[route] * 0.3
+            options.append(((index, year, route), weight * room / abs(year - old_year) ** 2))
+    if not options:
+        return None
+    return rng.choices([option for option, _ in options], [weight for _, weight in options])[0]

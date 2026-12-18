@@ -83,7 +83,9 @@ class TeamMidOutfieldFirstPitchTest(unittest.TestCase):
         master = self.master
         with patch.object(app, "adjust_team_mid_outfield_first_pitch") as hook:
             before = app.generate_team(20320204, master=master)
-            hook.assert_called_once()
+            # 球団全体に1回。ほかは年数の上限で年数を移した選手だけに掛け直す1人ずつの呼び出し
+            self.assertGreater(len(hook.call_args_list[0].args[0]), 1)
+            self.assertTrue(all(len(call.args[0]) == 1 for call in hook.call_args_list[1:]))
         with patch.dict(app.TEAM_MID_OUTFIELD_FIRST_PITCH_RATES, {"右": 1., "左": 1., "両": 1.}):
             after = app.generate_team(20320204, master=master)
         changes = 0

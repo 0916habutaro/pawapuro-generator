@@ -10514,6 +10514,51 @@ def adjust_team_tenure_minimums(
         raise tenure_floor.TenureMinimumError("年数別の最低人数を満たしません。")
 
 
+TEAM_TENURE_CAP_MAX_MOVES = 40
+
+
+def adjust_team_tenure_caps(
+    domestic_players: list[dict[str, Any]], foreign_players: list[dict[str, Any]],
+    master: MasterData, profile: TeamProfile, team_seed: int, *, veteran_throwing: bool = True,
+) -> None:
+    """年数ごとの人数の上限を超えた分だけ、近い年数へ移す（外国人は数えない）。
+
+    年数の調整がすべて終わってから行う。選手は同じseedで入団経歴だけ変えて作り直し、
+    年齢・ポジション・名前など経歴以外が変わる選手は動かさない。年数で決まる個別の補正は掛け直す。
+    """
+    rng = make_sub_rng(team_seed, "team_tenure_cap_v1")
+    routes_for = lambda p, year: dict(team_tenure_routes(p["age"], year, p["player_class"]))  # noqa: E731
+    keys = ("entry_route", "pro_entry_age", "pro_years", "npb_years", "npb_first_entry_year",
+            "npb_stint_start_year", "abilities", "special_abilities", "breaking_balls")
+    excluded: set[int] = set()
+    for _ in range(TEAM_TENURE_CAP_MAX_MOVES):
+        move = tenure_floor.next_tenure_cap_move(domestic_players, routes_for, rng, excluded)
+        if move is None:
+            return
+        index, year, route = move
+        player = domestic_players[index]
+        names = {str(p["name"]) for p in (*domestic_players, *foreign_players) if p is not player}
+        try:
+            rebuilt = generate_player(
+                player["role"], "架空球団用", master, seed=int(player["seed"]), used_names=names,
+                team_profile=profile, team_career=(year, route),
+            )
+        except ValueError:
+            # 後の調整で選び直した選手は、同じseedでは年齢・選手格が合わない
+            rebuilt = None
+        if (rebuilt is None or (rebuilt["npb_years"], rebuilt["entry_route"]) != (year, route)
+                or any(player.get(k) != value for k, value in rebuilt.items() if k not in keys)):
+            excluded.add(index)
+            continue
+        player.update({key: rebuilt[key] for key in keys})
+        adjust_team_mid_outfield_first_pitch([player], master)
+        adjust_team_second_year_college_arm([player])
+        _apply_native_pitcher_slot_adjustments([player])
+        if veteran_throwing:
+            adjust_team_veteran_throwing([player])
+        excluded.add(index)
+
+
 def adjust_team_catcher_tenure(domestic_players, foreign_players, master, profile, team_seed):
     """Redraw one pair of native position slots; keep their combined ages and careers."""
     options = [(c, p) for c, p in catcher_tenure.candidate_pairs(domestic_players)
@@ -11541,6 +11586,8 @@ def _generate_team_once(
         adjust_team_veteran_throwing(domestic_players)
         adjust_team_starter_year_balance(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_starter_year_followup(domestic_players, foreign_players, master, profile, team_seed)
+    adjust_team_tenure_caps(domestic_players, foreign_players, master, profile, team_seed,
+                            veteran_throwing=roster_version == "v1")
     # 誕生月は表示だけの値。入団経路・年数が確定してから、入団年齢（早生まれ）に合わせる
     for player in (*domestic_players, *players):
         apply_linked_birthday(player)

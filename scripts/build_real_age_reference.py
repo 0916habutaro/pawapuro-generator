@@ -21,6 +21,8 @@ data/reference/real_age_birth_2022_2026.json を出す。xlsx はコミットし
   - uniform_age: 日本人の 役割 → 背番号の範囲 → 年齢の平均・標準偏差・人数・23歳以下と31歳以上の割合（validate_team_mode）。
   - foreign_fielder_age: 外国人野手の年齢の平均・標準偏差・人数（2024〜2026年版・2026年版。check_foreign_balance）。
   - entry: 日本人の入団経路「その他」の割合と、年齢 − 在籍年数が25以上の割合（check_fictional_balance）。
+  - tenure: 日本人の在籍年数の区分（1・2・3・4-5・6-8・9-11・12-15・16+年目）ごとの、球団ごとの割合と人数の平均・標準偏差と、
+    役割ごとの12年目以上の割合（validate_team_mode。年数が空欄の選手は除く）。
 - data/reference/real_age_profile_2022_2026.csv の特能の行（両役割）と投手の能力の行も、同じ数え方で書き直す
   （査定の行と野手の能力の行は2026年版だけの値で、年齢の数え方も同じなので元のまま）。
 
@@ -134,6 +136,30 @@ def _mean_sd(values: pd.Series) -> list[float]:
     return [round(float(values.mean()), 3), round(float(values.std()), 3), int(len(values))]
 
 
+TENURE_BANDS = (("1", 1, 1), ("2", 2, 2), ("3", 3, 3), ("4-5", 4, 5), ("6-8", 6, 8), ("9-11", 9, 11), ("12-15", 12, 15), ("16+", 16, 99))
+TENURE_VETERAN_YEAR = 12
+
+
+def tenure_references(domestic: pd.DataFrame) -> dict:
+    """日本人の在籍年数の区分ごとの、球団ごとの割合（平均・標準偏差）と人数（平均・標準偏差）。年数が空欄の選手は除く。"""
+    known = domestic[domestic["years"].notna()]
+    team = known["年版"].astype(str) + "|" + known["球団"].astype(str)
+    totals = known.groupby(team).size()
+    out: dict = {"teams": int(totals.size), "unknown_players": int(domestic["years"].isna().sum()), "bands": {}, "veteran_share": {}}
+    for label, low, high in TENURE_BANDS:
+        counts = known["years"].between(low, high).groupby(team).sum().reindex(totals.index, fill_value=0)
+        shares = counts / totals
+        out["bands"][label] = {
+            "share_mean": round(float(shares.mean()), 4), "share_sd": round(float(shares.std()), 4),
+            "count_mean": round(float(counts.mean()), 3), "count_sd": round(float(counts.std()), 3),
+        }
+    for role in ("投手", "野手"):
+        part = known[known["role"] == role]
+        share = float((part["years"] >= TENURE_VETERAN_YEAR).mean())
+        out["veteran_share"][role] = {"share": round(share, 4), "n": int(len(part))}
+    return out
+
+
 def check_references(frame: pd.DataFrame) -> tuple[dict, pd.DataFrame]:
     """検証スクリプトの実在の基準と、real_age_profile の書き直す行。"""
     known = frame[frame["age"].notna()].copy()
@@ -189,6 +215,7 @@ def check_references(frame: pd.DataFrame) -> tuple[dict, pd.DataFrame]:
         "other_share": round(float((route == "その他").sum() / route.notna().sum()), 4),
         "gap25_share": round(float((gap >= 25).sum() / gap.notna().sum()), 4),
     }
+    refs["tenure"] = tenure_references(domestic)
 
     rows = []
     for role in ("野手", "投手"):
