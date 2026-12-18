@@ -111,3 +111,83 @@ def middle_right_relief_careers(players, valid_routes, excluded=()):
                     weight = (1.7 if route == "高卒" else 0.75) / abs(y-old_year)
                     options.append(((p, y, route), weight))
     return options
+
+
+def overfull_right_rotation_companions(players, valid_routes, excluded=()):
+    """Reassign one eligible surplus right starter to a thin 8–10-year bullpen.
+
+    Pair it with a starter promotion, so the role and aptitude totals stay
+    intact. Only use career-year changes with a legal debut at the same age.
+    """
+    ps = _pool(players)
+    excluded = set(excluded)
+    middle = _in(ps, 4, 7, "右", True)
+    relief = _in(ps, 8, 10, "右", False)
+    if len(middle) < 4 or len(relief) >= 3:
+        return []
+
+    promotions = []
+    young = _in(ps, 1, 3)
+    if len(_in(young, 1, 3, starter=True)) < 6:
+        right_starts = _in(young, 1, 3, "右", True)
+        right_relief = _in(young, 1, 3, "右", False)
+        high_school = [p for p in right_relief if p["entry_route"] == "高卒"]
+        existing_hs_starts = sum(p["entry_route"] == "高卒" for p in right_starts)
+        if len(right_starts) < 4 and len(right_relief) >= 3:
+            for p in right_relief:
+                if p["entry_route"] == "高卒" and len(high_school) >= 2 and existing_hs_starts < 2:
+                    promotions.append((p, 2.5))
+                elif p["entry_route"] == "大卒" and sum(q["entry_route"] == "大卒" for q in right_relief) >= 2:
+                    promotions.append((p, 0.7))
+        left_relief = _in(young, 1, 3, "左", False)
+        if len(left_relief) >= 2 and len(_in(young, 1, 3, "左", True)) < 2:
+            promotions.extend((p, 1.6) for p in left_relief)
+
+    # Middle left starters also lag the reference; only use a club with
+    # three or more incumbent relievers of that hand and tenure.
+    left_mid_relief = _in(ps, 4, 7, "左", False)
+    if len(left_mid_relief) >= 3 and len(_in(ps, 4, 7, "左", True)) < 2:
+        promotions.extend((p, 0.8) for p in left_mid_relief
+                          if p["starter_aptitude"] in ("◎", "○"))
+
+    left_starts = len(_in(ps, 1, 99, "左", True))
+    promotions = [(p, w) for p, w in promotions
+                  if p["position"] == "中継ぎ" and p["roster_index"] not in excluded
+                  and (_hand(p) != "左" or left_starts < 7)]
+    if not promotions:
+        return []
+    options = []
+    for donor in middle:
+        if donor["roster_index"] in excluded:
+            continue
+        for career, ratio in middle_relief_companion_careers(players, donor, valid_routes):
+            for p, w in promotions:
+                options.append(((p, donor, career), w * ratio))
+    return options
+
+
+def extra_right_starter_to_middle_relief(players, valid_routes):
+    """Use only excess domestic starter depth to fill a thin RH bullpen."""
+    ps = _pool(players)
+    if len(_in(ps, 1, 99, starter=True)) < 17:
+        return []
+    middle = _in(ps, 4, 7, "右", True)
+    if len(middle) < 4 or len(_in(ps, 8, 10, "右", False)) >= 3:
+        return []
+
+    years = Counter(_year(p) for p in players if is_counted(p))
+    options = []
+    for p in middle:
+        old_year = _year(p)
+        if p["entry_route"] not in ("高卒", "大卒", "社会人"):
+            continue
+        if years[old_year] <= TEAM_TENURE_MINIMUMS[old_year - 1]:
+            continue
+        for year in (8, 9, 10):
+            if years[year] < tenure_cap(year) and dict(valid_routes(
+                p["age"], year, p["player_class"]
+            )).get("高卒", 0) > 0:
+                # Prefer keeping the entry route when both choices solve the gap.
+                weight = (1.5 if p["entry_route"] == "高卒" else 1.0) / (year - old_year)
+                options.append(((p, (year, "高卒")), weight))
+    return options

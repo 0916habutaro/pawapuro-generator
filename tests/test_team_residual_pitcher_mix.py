@@ -71,3 +71,25 @@ class TestResidualPitcherMix(TestCase):
         self.assertFalse(middle_relief_companion_careers([donor]+peers[:2], donor, route))
         cap = [pitcher(i, 8, 26, "高卒", "先発") for i in range(20, 26)]
         self.assertFalse(middle_relief_companion_careers([donor]+peers+cap, donor, route))
+
+    def test_companion_targets_only_surplus_and_keeps_closer_and_relief_depth(self):
+        from generator.residual_pitcher_mix import overfull_right_rotation_companions
+
+        # A legal age-26 move from year 5 to year 8. All other peers stay in
+        # their original years, including the closer.
+        donor = pitcher(11, 5, 26, "大卒", "先発")
+        mids = [*self.mid[:3], donor]
+        floor = [pitcher(i, 5, 26, "大卒") for i in (40, 41, 42)]
+        young = [pitcher(i, 2, 20, "高卒") for i in (51, 52)]
+        closer = pitcher(53, 3, 21, "高卒", "抑え")
+        options = lambda cards, excluded=(): overfull_right_rotation_companions(
+            cards, lambda age, y, label: [("高卒", 1)] if (age, y) == (26, 8) else [], excluded,
+        )
+        roster = [*mids, *floor, *young, closer]
+        self.assertEqual([x[0] for x in options(roster)],
+                         [(p, donor, (8, "高卒")) for p in young])
+        self.assertFalse(options(roster, (donor["roster_index"],)))
+        self.assertFalse(options(roster[:-1]))  # leave at least two young right relievers
+        self.assertFalse(options([*mids[1:], *floor, *young, closer]))  # leave middle starter depth
+        self.assertFalse(options([*mids, *floor[:-1], *young, closer]))  # year 5 floor
+        self.assertFalse(options([*roster, *[pitcher(i, 9, 27, "高卒") for i in (61, 62, 63)]]))
