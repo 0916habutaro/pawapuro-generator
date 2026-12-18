@@ -41,9 +41,13 @@ class RoleYearsMixTest(unittest.TestCase):
         import app
         m=app.load_master_data()
         seed=20307003
-        with patch.object(app,"adjust_team_role_years_mix"):
-            before=app.generate_team(seed,master=m)
-        after=app.generate_team(seed,master=m)
+        # この比較は前段の補正単独の動きを確認する。後段の補正は両側で止める。
+        with (patch.object(app, "adjust_team_residual_pitcher_mix"),
+              patch.object(app, "adjust_team_veteran_right_relief_third_pitch"),
+              patch.object(app, "adjust_team_veteran_cautious_stealing")):
+            with patch.object(app, "adjust_team_role_years_mix"):
+                before = app.generate_team(seed, master=m)
+            after = app.generate_team(seed, master=m)
         ch=[(p,q) for p,q in zip(before["players"],after["players"],strict=True) if p!=q]
         # 年齢帯の目標を2022〜2026年版の年末満年齢にしてから（年齢・年数・入団経路の偏り_2026-12-17.md）、左の先発・救援と
         # 野手の組が同じ球団で起きる seed にした（右の先発・救援の組は、この seed では起きない）。

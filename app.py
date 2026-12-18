@@ -25,7 +25,7 @@ import streamlit.components.v1 as components
 
 from generator import real_data
 from generator import team_analysis as ta
-from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield, veteran_first_base, veteran_shortstop, mid_position_mix, role_years_mix, tenure_source_mix, seventh_year_fielder, starter_year_balance
+from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield, veteran_first_base, veteran_shortstop, mid_position_mix, role_years_mix, tenure_source_mix, starter_year_balance
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.rating import player_rating, ranked_points
 from generator.team import (
@@ -8801,6 +8801,53 @@ def adjust_team_mid_right_relief_fork(players: list[dict[str, Any]]) -> None:
             break
 
 
+TEAM_VETERAN_RIGHT_RELIEF_THIRD_PITCH_NAMESPACE = "team_veteran_right_relief_third_pitch_v1"
+TEAM_VETERAN_RIGHT_RELIEF_THIRD_PITCH_CHANCE = 0.72
+
+
+def adjust_team_veteran_right_relief_third_pitch(players: list[dict[str, Any]]) -> None:
+    """国内右救援の11〜15年目だけ、空いている方向に弱い第1球種を足す。"""
+    table = FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE if FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE is not None else load_fictional_pitch_type_speed()
+    if not table:
+        return
+    for p in players:
+        years = p.get("npb_years")
+        hand = str(p.get("batting_throwing", ""))
+        if (p.get("category") != "架空球団用" or not tenure_floor.is_counted(p)
+                or p.get("role") != "投手" or p.get("position") not in ("中継ぎ", "抑え")
+                or not hand.startswith("右投") or not isinstance(years, int) or not 11 <= years <= 15
+                or p.get("weakness_profile") == "球種不足"):
+            continue
+        balls = p["breaking_balls"]
+        # 実在では第1球種3種類の29件すべてが第2枠なし。既存の第2球種は消さない。
+        if len(balls) != 2 or len(primary_breaking_balls(balls)) != 2:
+            continue
+        total = primary_total_movement(balls)
+        used = {str(ball["direction_code"]) for ball in balls}
+        if len(used) != 2 or total >= 8:
+            continue
+        speed = pitcher_speed_value(p["abilities"])
+        if speed is None:
+            continue
+        rng = make_sub_rng(int(p["seed"]), TEAM_VETERAN_RIGHT_RELIEF_THIRD_PITCH_NAMESPACE)
+        if rng.random() >= TEAM_VETERAN_RIGHT_RELIEF_THIRD_PITCH_CHANCE:
+            continue
+        # 実在3種類の総変化量は中央値7、上位四分位点8。既存球の変化量を変えず、追加で8を超えない。
+        movement = 2 if total <= 5 and rng.random() < 0.40 else 1
+        x = pitch_type_speed_x(table, speed, "右投")
+        weights = DIRECTION_SET_WEIGHTS_BY_HAND["右投"][3]
+        options = []
+        for code in DIRECTION_NAMES:
+            if code in used:
+                continue
+            names = pitch_type_name_weights(table, "右投", code, movement, x, hand)
+            if names:
+                options.append((names, weights.get(tuple(sorted(used | {code})), 1)))
+        if options:
+            name = weighted_choice(rng, weighted_choice(rng, options))
+            p["breaking_balls"] = [*balls, make_breaking_ball(name, movement, False, 1)]
+
+
 def fictional_movement_by_quality(rng: random.Random, breaking_balls: list[dict[str, Any]], role: str, control: float, stamina: float,
                                   protect_finisher: bool = False, speed: float | None = None) -> list[dict[str, Any]]:
     """投手の良し悪し（コントロール・スタミナ）と球種数・球速に合わせて、変化球の総変化量を最大3段階増減する。種類・数・方向は変えない。
@@ -10423,6 +10470,27 @@ def adjust_team_veteran_throwing(players: list[dict[str, Any]]) -> None:
         player["abilities"] = {**abilities, "ranked_specials": {**ranks, "送球": "送球C"}}
 
 
+def adjust_team_veteran_cautious_stealing(players: list[dict[str, Any]]) -> None:
+    """国内16年目以降の野手の起用法を、既存の盗塁方針がない場合だけ補う。"""
+    for player in players:
+        if (
+            player.get("role") != "野手" or player.get("category") != "架空球団用"
+            or not tenure_floor.is_counted(player) or (player.get("npb_years") or 0) < 16
+        ):
+            continue
+        specials = player["special_abilities"]
+        if "慎重盗塁" in specials or "積極盗塁" in specials:
+            continue
+        speed = ability_numeric_value(player["abilities"], "走力")
+        if speed is None:
+            continue
+        # 実在2024〜26年版では走力50〜64で差が大きい。少数標本なので不足を埋め切らない。
+        chance = 0.025 if speed < 50 else 0.47 if speed < 65 else 0.15
+        if make_sub_rng(int(player["seed"]), "team_veteran_cautious_stealing_v1").random() < chance:
+            # 慎重盗塁は起用法であり、通常特能の上限には含まれない。
+            player["special_abilities"] = [*specials, "慎重盗塁"]
+
+
 def adjust_team_second_year_college_arm(players: list[dict[str, Any]]) -> None:
     """球団生成の国内・大卒・プロ2年目（4月1日時点22歳以上）の肩力だけを補正する。"""
     for player in players:
@@ -11034,36 +11102,68 @@ def adjust_team_starter_year_followup(domestic_players, foreign_players, master,
 
 
 
-def adjust_team_seventh_year_fielder(domestic_players, foreign_players, master, profile, team_seed):
-    """Improve 7th-year youth in a few clubs without redrawing 5th-year or older-age cards."""
-    source, peers = seventh_year_fielder.options(domestic_players, team_tenure_routes)
-    rng = make_sub_rng(team_seed, "team_seventh_year_fielder_v1")
-    if not source or rng.random() >= 0.85:
-        return
-    i = rng.choice(source)
-    slot = domestic_players[i]
-    jobs = [(i, 7)]
-    if peers:
-        same_pos = [j for j in peers if domestic_players[j]["position"] == slot["position"]]
-        jobs.append((rng.choice(same_pos or peers), 8))
-    names = {p["name"] for p in (*domestic_players, *foreign_players)}
-    seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
-    changes = []
-    for index, new_year in jobs:
-        old = domestic_players[index]
-        draw = make_sub_rng(team_seed, f"team_seventh_year_fielder_slot_v1:{old['seed']}:{new_year}")
-        new = redraw_team_native_slot(
-            old, master, profile, (new_year, "高卒"), old["age"], old["player_class"],
-            draw, names, seeds, role="野手", match_same_archetype=True,
-        )
-        if new is None:
-            return
-        adjust_team_mid_outfield_first_pitch([new], master)
-        new.update({key: old[key] for key in ("team_seed", "roster_index", "roster_group", "roster_year", "uniform_number")})
-        changes.append((old, new))
-    for old, new in changes:
-        old.clear()
-        old.update(new)
+def adjust_team_residual_pitcher_mix(domestic_players, foreign_players, master, profile, team_seed):
+    """After the tenure cap, rebalance only eligible native starter/relief cards."""
+    from generator import residual_pitcher_mix
+
+    def attempt(options, key, rate, make_jobs):
+        rng = make_sub_rng(team_seed, key)
+        if not options or rng.random() >= rate:
+            return ()
+        options = list(options)
+        for _ in range(min(3, len(options))):
+            i = rng.choices(range(len(options)), weights=[w for _, w in options])[0]
+            plan, _ = options.pop(i)
+            names = {p["name"] for p in (*domestic_players, *foreign_players)}
+            seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
+            changes = []
+            jobs = make_jobs(plan)
+            for slot, spec, career in jobs:
+                draw = make_sub_rng(team_seed, f"{key}:{slot['seed']}:{spec['position']}:{career[0]}")
+                new = redraw_team_native_slot(
+                    spec, master, profile, career, slot["age"], slot["player_class"],
+                    draw, names, seeds, role="投手",
+                )
+                if new is None:
+                    break
+                new.update({k: slot[k] for k in ("team_seed", "roster_index", "roster_group",
+                                                 "roster_year", "uniform_number")})
+                changes.append((slot, new))
+            if len(changes) != len(jobs):
+                continue
+            _apply_native_pitcher_slot_adjustments([new for _, new in changes])
+            for old, new in changes:
+                old.clear()
+                old.update(new)
+            return tuple(old["roster_index"] for old, _ in changes)
+        return ()
+
+    def role_jobs(plan):
+        young, donor, donor_career = plan
+        return [(slot, {**slot, "position": peer["position"], **{k: peer[k] for k in PITCHER_APTITUDE_KEYS}},
+                 career) for slot, peer, career in (
+                     (young, donor, (young["npb_years"], young["entry_route"])),
+                     (donor, young, donor_career),
+                 )]
+
+    options = []
+    companions = {}
+    for (young, donor), weight in residual_pitcher_mix.rotation_pairs(domestic_players):
+        i = donor["roster_index"]
+        if i not in companions:
+            companions[i] = residual_pitcher_mix.middle_relief_companion_careers(
+                domestic_players, donor, team_tenure_routes,
+            )
+        careers = companions[i]
+        keep = (donor["npb_years"], donor["entry_route"])
+        options.append(((young, donor, keep), weight * (0.25 if careers else 1.0)))
+        total = sum(w for _, w in careers)
+        options.extend(((young, donor, c), weight * 0.75 * w / total) for c, w in careers)
+
+    used = attempt(options, "team_residual_young_rotation_v1", 0.69, role_jobs)
+    attempt(residual_pitcher_mix.middle_right_relief_careers(domestic_players, team_tenure_routes, used),
+            "team_residual_middle_right_relief_v1", 0.74,
+            lambda x: [(x[0], x[0], x[1:])])
 
 
 def redraw_team_native_slot(slot, master, profile, career, age, label, draw, names, seeds, *, role, match_same_archetype=False):
@@ -11582,15 +11682,22 @@ def _generate_team_once(
         adjust_team_catcher_age_balance(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_role_years_mix(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_tenure_source_mix(domestic_players, foreign_players, master, profile, team_seed)
-        adjust_team_seventh_year_fielder(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_veteran_throwing(domestic_players)
         adjust_team_starter_year_balance(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_starter_year_followup(domestic_players, foreign_players, master, profile, team_seed)
     adjust_team_tenure_caps(domestic_players, foreign_players, master, profile, team_seed,
                             veteran_throwing=roster_version == "v1")
+    if roster_version == "v1":
+        adjust_team_residual_pitcher_mix(domestic_players, foreign_players, master, profile, team_seed)
     # 誕生月は表示だけの値。入団経路・年数が確定してから、入団年齢（早生まれ）に合わせる
     for player in (*domestic_players, *players):
         apply_linked_birthday(player)
+
+    if roster_version == "v1":
+        adjust_team_veteran_right_relief_third_pitch(domestic_players)
+
+    if roster_version == "v1":
+        adjust_team_veteran_cautious_stealing(domestic_players)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
