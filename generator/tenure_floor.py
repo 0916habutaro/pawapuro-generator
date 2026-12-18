@@ -363,17 +363,12 @@ def tenure_excess(players):
     return {bucket: count - tenure_cap(bucket) for bucket, count in sorted(counts.items()) if count > tenure_cap(bucket)}
 
 
-def next_tenure_cap_move(players, routes_for, rng, excluded=()):
-    """上限を超えた年数の選手を1人、空きのある近い年数へ移す案（index, year, route）。
+def tenure_minimum(bucket):
+    return TEAM_TENURE_MINIMUMS[bucket - 1] if bucket <= len(TEAM_TENURE_MINIMUMS) else 0
 
-    routes_for(player, year) はその年齢・選手格で取りうる経路と重み。移す先は上限まで、
-    移す元は上限を超えているので最低人数を割らない。同じ経路を保てる移し先と、近い年数を優先する。
-    """
-    excess = tenure_excess(players)
-    if not excess:
-        return None
-    counts = Counter(tenure_bucket(p["npb_years"]) for p in players if is_counted(p))
-    source = max(excess, key=lambda bucket: (excess[bucket], -bucket))
+
+def _cap_move_options(players, counts, source, routes_for, excluded, skip):
+    """source の年数の選手を、空きのある近い年数（skip を除く）へ移す案と重み。"""
     options = []
     for index, player in enumerate(players):
         if index in excluded or not is_counted(player) or tenure_bucket(player["npb_years"]) != source:
@@ -382,7 +377,7 @@ def next_tenure_cap_move(players, routes_for, rng, excluded=()):
         for year in range(max(1, old_year - TENURE_CAP_MAX_STEP), old_year + TENURE_CAP_MAX_STEP + 1):
             bucket = tenure_bucket(year)
             room = tenure_cap(bucket) - counts[bucket]
-            if bucket == source or room <= 0:
+            if bucket == source or bucket in skip or room <= 0:
                 continue
             routes = routes_for(player, year)
             if routes.get(old_route, 0) > 0:
@@ -394,6 +389,36 @@ def next_tenure_cap_move(players, routes_for, rng, excluded=()):
                 route = max(alternatives, key=alternatives.__getitem__)
                 weight = alternatives[route] * 0.3
             options.append(((index, year, route), weight * room / abs(year - old_year) ** 2))
+    return options
+
+
+def next_tenure_cap_move(players, routes_for, rng, excluded=()):
+    """上限を超えた年数の選手を1人、空きのある近い年数へ移す案（index, year, route）。
+
+    routes_for(player, year) はその年齢・選手格で取りうる経路と重み。移す先は上限まで、
+    移す元は上限を超えているので最低人数を割らない。同じ経路を保てる移し先と、近い年数を優先する。
+    超えた人数の多い年数から順に移し先を探し、どれも近い年数が埋まっているときは、
+    近くの埋まった年数の選手を先に空きのある年数へ移して場所を空ける（最低人数は割らない）。
+    """
+    excess = tenure_excess(players)
+    if not excess:
+        return None
+    counts = Counter(tenure_bucket(p["npb_years"]) for p in players if is_counted(p))
+    sources = sorted(excess, key=lambda bucket: (-excess[bucket], bucket))
+    options = []
+    for source in sources:
+        options = _cap_move_options(players, counts, source, routes_for, excluded, ())
+        if options:
+            break
+    else:
+        for source in sources:
+            near = [bucket for bucket in range(max(1, source - TENURE_CAP_MAX_STEP), source + TENURE_CAP_MAX_STEP + 1)
+                    if bucket != source and bucket not in excess and counts[bucket] >= tenure_cap(bucket)
+                    and counts[bucket] - 1 >= tenure_minimum(bucket)]
+            for bucket in near:
+                options += _cap_move_options(players, counts, bucket, routes_for, excluded, (*excess, *near))
+            if options:
+                break
     if not options:
         return None
     return rng.choices([option for option, _ in options], [weight for _, weight in options])[0]
