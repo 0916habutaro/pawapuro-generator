@@ -139,6 +139,13 @@ def _team_record(team: dict[str, Any]) -> dict[str, Any]:
         "retired_numbers": ",".join(team["retired_numbers"]),
         "retired_count": len(team["retired_numbers"]),
         "age_rows": [{**check_age_profile.player_metrics(p, "球団"), "team": team["team_seed"]} for p in players if check_age_profile.is_target(p)],
+        "career_rows": [
+            {
+                "role": p.get("role"), "group": career_group(p), "route": p.get("entry_route"),
+                "entry_age": int(p.get("pro_entry_age") or 0), "month": int(p.get("birth_month") or 0),
+            }
+            for p in domestic if p.get("nationality") == "日本"
+        ],
         "uniform_rows": [
             {
                 "number": str(p.get("uniform_number")),
@@ -693,7 +700,7 @@ def uniform_checks(summary: dict[str, Any]) -> Checks:
     return C
 
 
-# 背番号補正_改修指示.md §1・§3 の実在の値と目標（実在は日本人・外国人を分けた集計、年齢は2026年版の日本人）
+# 背番号補正_改修指示.md §1・§3 の実在の値と目標（実在は日本人・外国人を分けた集計。年齢は下の UNIFORM_AGE_TARGETS）
 UNIFORM_FOREIGN_RATE_TARGETS = {
     # 番号: (実在の外国人の割合, 下限, 上限)。下限・上限が None の番号は表に出すだけ
     "99": (0.48, 0.38, 0.58), "42": (0.76, 0.65, 0.85), "91": (0.38, 0.20, 0.50), "95": (0.31, 0.20, 0.45),
@@ -703,11 +710,18 @@ UNIFORM_FOREIGN_RATE_TARGETS = {
 }
 UNIFORM_FOREIGN_RANGE_REAL = {"0-10": 0.111, "11-21": 0.056, "22-30": 0.127, "31-69": 0.515, "70-89": 0.029, "90-99": 0.162}
 UNIFORM_FOREIGN_RANGE_TARGETS = {"11-21": (None, 0.08), "90-99": (0.12, 0.20)}
+# (役割, 番号の範囲): (実在の平均年齢, 実在の23歳以下の割合, 実在の31歳以上の割合)。目標は平均年齢±1.0。
+# 実在は2022〜2026年版の日本人の年末満年齢（data/reference/real_age_birth_2022_2026.json の check_references.uniform_age）。
+# 以前は2026年版だけ（22〜30番の野手は26人）で、22〜30番の野手の平均年齢は 29.5（2022〜2026年版は 28.6）だった。
+UNIFORM_AGE_KEYS = (("野手", "0-10"), ("野手", "22-30"), ("野手", "31-69"), ("投手", "11-21"), ("投手", "22-30"), ("投手", "31-69"))
+UNIFORM_AGE_REAL = team_lib.load_real_age_birth()["check_references"]["uniform_age"]
 UNIFORM_AGE_TARGETS = {
-    # (役割, 番号の範囲): (実在の平均年齢, 実在の23歳以下の割合, 実在の31歳以上の割合)。目標は平均年齢±1.0
-    ("野手", "0-10"): (29.3, 0.11, 0.41), ("野手", "22-30"): (29.5, None, None), ("野手", "31-69"): (25.6, 0.31, 0.11),
-    ("投手", "11-21"): (28.5, 0.00, 0.32), ("投手", "22-30"): (27.7, None, None), ("投手", "31-69"): (26.1, 0.28, 0.15),
+    (role, band): (round(UNIFORM_AGE_REAL[role][band]["mean"], 1), UNIFORM_AGE_REAL[role][band]["u23"], UNIFORM_AGE_REAL[role][band]["o31"])
+    for role, band in UNIFORM_AGE_KEYS
 }
+# 31歳以上の割合の目標。実在（2026年版のみ 0.11・0.41 → 2022〜2026年版 0.12・0.42）が動いた分だけずらした（16%以下 → 17%以下、33%以上 → 34%以上）。
+UNIFORM_OVER31_FIELDER_31_69_MAX = 0.17
+UNIFORM_OVER31_FIELDER_0_10_MIN = 0.34
 UNIFORM_HIGH_PERCENTILE_REAL = 0.365
 
 def _range_text(low: float | None, high: float | None) -> str:
@@ -782,9 +796,11 @@ def uniform_detail_tables(records: list[dict[str, Any]]) -> tuple[dict[str, pd.D
         C.add(f"{key}.age.{role_key}.{band}.mean", "実在", f"日本人{role}の{band}番の平均年齢 {real_mean - 1:.1f}〜{real_mean + 1:.1f}", mean, real_mean - 1.0, real_mean + 1.0,
               section=sec, shown=f"{mean:.2f}", real=f"実在 {real_mean}")
         if (role, band) == ("野手", "31-69"):
-            C.add(f"{key}.age.fielder.31-69.over31", "実在", "日本人野手の31〜69番で31歳以上が16%以下", o31, None, 0.16, section=sec, shown=f"{o31 * 100:.1f}%", real=f"実在 {real_o31}")
+            limit = UNIFORM_OVER31_FIELDER_31_69_MAX
+            C.add(f"{key}.age.fielder.31-69.over31", "実在", f"日本人野手の31〜69番で31歳以上が{limit:.0%}以下", o31, None, limit, section=sec, shown=f"{o31 * 100:.1f}%", real=f"実在 {real_o31}")
         if (role, band) == ("野手", "0-10"):
-            C.add(f"{key}.age.fielder.0-10.over31", "実在", "日本人野手の0〜10番で31歳以上が33%以上", o31, 0.33, None, section=sec, shown=f"{o31 * 100:.1f}%", real=f"実在 {real_o31}")
+            limit = UNIFORM_OVER31_FIELDER_0_10_MIN
+            C.add(f"{key}.age.fielder.0-10.over31", "実在", f"日本人野手の0〜10番で31歳以上が{limit:.0%}以上", o31, limit, None, section=sec, shown=f"{o31 * 100:.1f}%", real=f"実在 {real_o31}")
     age_table = pd.DataFrame(rows)
 
     high_mean = statistics.fmean(high_percentiles) if high_percentiles else math.nan
@@ -915,6 +931,146 @@ def real_metrics_frame() -> pd.DataFrame:
     return real_team_metrics()
 
 
+# ---------------------------------------------------------------------------
+# 入団経路・入団年齢・誕生月（日本人）。実在は2022〜2026年版の日本人（data/reference/real_age_birth_2022_2026.json）
+# ---------------------------------------------------------------------------
+CAREER_SECTION = "入団経路・入団年齢・誕生月（日本人）"
+CAREER_ROUTES = ("高卒", "大卒", "社会人", "独立・クラブ")
+REAL_ROUTE_NAMES = {"高卒": "高卒", "大卒": "大卒", "社会人": "社会人", "独立リーグ等": "独立・クラブ"}
+# 高卒の多いポジション（三塁手・遊撃手・捕手）とそれ以外（一塁手・二塁手・外野手）
+HIGH_SCHOOL_CORE = ("三塁手", "遊撃手", "捕手")
+HIGH_SCHOOL_OTHER = ("一塁手", "二塁手", "外野手")
+# 許容幅（%ポイント）。実在側の誤差（件数から求める）の2〜3倍程度
+CAREER_TOLERANCE = {"route": 4.0, "route_independent": 2.0, "diff": 5.0, "entry_high_school": 4.0, "entry_college": 5.0,
+                    "entry_corporate": 6.0, "early_birth": 2.0}
+
+
+def career_group(player: dict[str, Any]) -> str:
+    """入団経路の区分（app.entry_route_group と同じ）。投手は先発・救援、野手はメインポジション。"""
+    if player.get("role") == "投手":
+        return "先発" if player.get("position") == "先発" else "救援"
+    return str(player.get("position"))
+
+
+def _career_real() -> dict[str, tuple[float, int]]:
+    """実在の割合と件数（判定ごと）。"""
+    data = team_lib.load_real_age_birth()
+    groups = data["route_group_counts"]
+    out: dict[str, tuple[float, int]] = {}
+
+    def share(counts: dict[str, int], route: str) -> tuple[float, int]:
+        total = sum(counts.values())
+        return counts.get(route, 0) / total, total
+
+    def merged(role: str, names: tuple[str, ...]) -> dict[str, int]:
+        out_counts: dict[str, int] = defaultdict(int)
+        for name in names:
+            for route, n in groups[role].get(name, {}).items():
+                out_counts[route] += n
+        return out_counts
+
+    for role in ("投手", "野手"):
+        counts = merged(role, tuple(groups[role]))
+        for route in CAREER_ROUTES:
+            out[f"route.{role}.{route}"] = share(counts, route)
+    for route in ("高卒", "社会人"):
+        out[f"starter.{route}"] = share(groups["投手"]["先発"], route)
+        out[f"reliever.{route}"] = share(groups["投手"]["救援"], route)
+    out["core.高卒"] = share(merged("野手", HIGH_SCHOOL_CORE), "高卒")
+    out["other.高卒"] = share(merged("野手", HIGH_SCHOOL_OTHER), "高卒")
+    both = defaultdict(int)
+    for role in ("投手", "野手"):
+        for route, n in merged(role, tuple(groups[role])).items():
+            both[route] += n
+    out["その他"] = share(both, "その他")
+    entry = data["entry_age_counts"]
+    for route, age in (("高卒", "18"), ("大卒", "22"), ("社会人", "25")):
+        counts = {a: v["early"] + v["late"] for a, v in entry[route].items()}
+        out[f"entry.{route}"] = share(counts, age)
+    months = data["birth_month_share"]
+    out["early_birth"] = (sum(months.get(str(m), 0) for m in (1, 2, 3)), data["domestic_players"])
+    high18 = entry["高卒"]["18"]
+    out["early_high18"] = (high18["early"] / (high18["early"] + high18["late"]), high18["early"] + high18["late"])
+    return out
+
+
+def career_tables(records: list[dict[str, Any]]) -> tuple[pd.DataFrame, Checks]:
+    """入団経路（役割・先発救援・ポジション）・入団年齢・誕生月を実在と比べる。"""
+    C = Checks(SCRIPT)
+    real = _career_real()
+    rows = pd.DataFrame([row for record in records for row in record.get("career_rows", [])])
+    key = f"{SCRIPT}.career"
+    table = []
+    if rows.empty:
+        return pd.DataFrame(), C
+
+    def rate(mask: pd.Series, within: pd.Series) -> float:
+        return float((mask & within).sum() / within.sum()) if within.sum() else math.nan
+
+    def add(item: str, label: str, value: float, center: float, tol: float, real_text: str) -> None:
+        low, high = center - tol, center + tol
+        C.add(f"{key}.{item}", "実在", f"{label} {low:.1f}〜{high:.1f}%", value * 100, low, high, section=CAREER_SECTION,
+              shown=f"{value * 100:.1f}%", real=real_text)
+        table.append({"項目": label, "生成": round(value * 100, 1), "実在": round(center, 1), "目標": f"{low:.1f}〜{high:.1f}"})
+
+    pitchers, fielders = rows["role"] == "投手", rows["role"] == "野手"
+    for role, within in (("投手", pitchers), ("野手", fielders)):
+        for route in CAREER_ROUTES:
+            r, n = real[f"route.{role}.{route}"]
+            tol = CAREER_TOLERANCE["route_independent" if route == "独立・クラブ" else "route"]
+            add(f"route.{role}.{route}", f"{role}の{route}の割合", rate(rows["route"] == route, within), r * 100, tol, f"実在 {r * 100:.1f}%（{n}人）")
+    starter, reliever = rows["group"] == "先発", pitchers & (rows["group"] == "救援")
+    for route in ("高卒", "社会人"):
+        (rs, _ns), (rr, _nr) = real[f"starter.{route}"], real[f"reliever.{route}"]
+        value = rate(rows["route"] == route, starter) - rate(rows["route"] == route, reliever)
+        add(f"starter_minus_reliever.{route}", f"{route}の割合の差（先発−救援）", value, (rs - rr) * 100, CAREER_TOLERANCE["diff"],
+            f"実在 先発 {rs * 100:.1f}%・救援 {rr * 100:.1f}%")
+    core, other = rows["group"].isin(HIGH_SCHOOL_CORE), rows["group"].isin(HIGH_SCHOOL_OTHER)
+    (rc, _), (ro, _) = real["core.高卒"], real["other.高卒"]
+    value = rate(rows["route"] == "高卒", core) - rate(rows["route"] == "高卒", other)
+    add("high_school_core_minus_other", "高卒の割合の差（三塁手・遊撃手・捕手 − 一塁手・二塁手・外野手）", value, (rc - ro) * 100, CAREER_TOLERANCE["diff"],
+        f"実在 {rc * 100:.1f}%・{ro * 100:.1f}%")
+    r, n = real["その他"]
+    value = float((rows["route"] == "その他").mean())
+    C.add(f"{key}.route.other", "実在", "入団経路「その他」が1%以下", value * 100, None, 1.0, section=CAREER_SECTION,
+          shown=f"{value * 100:.2f}%", real=f"実在 {r * 100:.2f}%（{n}人）")
+    table.append({"項目": "入団経路「その他」", "生成": round(value * 100, 2), "実在": round(r * 100, 2), "目標": "1%以下"})
+    for route, age, tol in (("高卒", 18, "entry_high_school"), ("大卒", 22, "entry_college"), ("社会人", 25, "entry_corporate")):
+        r, n = real[f"entry.{route}"]
+        within = rows["route"] == route
+        add(f"entry_age.{route}.{age}", f"{route}のうち{age}歳で入団した割合", rate(rows["entry_age"] == age, within), r * 100,
+            CAREER_TOLERANCE[tol], f"実在 {r * 100:.1f}%（{n}人）")
+    known = rows["month"].between(1, 12)
+    early = rows["month"].between(1, 3)
+    r, n = real["early_birth"]
+    add("birth.early", "早生まれ（1〜3月生まれ）の割合", rate(early, known), r * 100, CAREER_TOLERANCE["early_birth"], f"実在 {r * 100:.1f}%（{n}人）")
+    r, n = real["early_high18"]
+    within = (rows["route"] == "高卒") & (rows["entry_age"] == 18) & known
+    value = rate(early, within)
+    C.add(f"{key}.birth.early_high18", "実在", "高卒18歳入団のうち早生まれが90%以上", value * 100, 90.0, None, section=CAREER_SECTION,
+          shown=f"{value * 100:.1f}%", real=f"実在 {r * 100:.1f}%（{n}人）")
+    table.append({"項目": "高卒18歳入団のうち早生まれ", "生成": round(value * 100, 1), "実在": round(r * 100, 1), "目標": "90以上"})
+    return pd.DataFrame(table), C
+
+
+def career_real_se() -> dict[str, float]:
+    """入団経路などの実在側の誤差（%ポイント）。割合は件数（二項分布）、差は2つの誤差の二乗和の平方根。"""
+    real = _career_real()
+    key = f"{SCRIPT}.career"
+    se = lambda r, n: 100 * math.sqrt(r * (1 - r) / n) if n else 0.0  # noqa: E731
+    out = {}
+    for role in ("投手", "野手"):
+        for route in CAREER_ROUTES:
+            out[f"{key}.route.{role}.{route}"] = se(*real[f"route.{role}.{route}"])
+    for route in ("高卒", "社会人"):
+        out[f"{key}.starter_minus_reliever.{route}"] = math.hypot(se(*real[f"starter.{route}"]), se(*real[f"reliever.{route}"]))
+    out[f"{key}.high_school_core_minus_other"] = math.hypot(se(*real["core.高卒"]), se(*real["other.高卒"]))
+    for route, age in (("高卒", 18), ("大卒", 22), ("社会人", 25)):
+        out[f"{key}.entry_age.{route}.{age}"] = se(*real[f"entry.{route}"])
+    out[f"{key}.birth.early"] = se(*real["early_birth"])
+    return out
+
+
 def slim(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """誤差の計算で使い回す球団の記録（年齢帯の判定用の行は check_age_profile.py で扱うので除く）。"""
     return [{key: value for key, value in record.items() if key != "age_rows"} for record in records]
@@ -942,6 +1098,9 @@ def build(data: dict[str, list[dict[str, Any]]], real: dict[str, Any]) -> tuple[
     C.add(f"{design}.number_conflicts", "設計", "背番号の重複が0件・欠番を使っていない・全員に背番号", bad, None, 0, section=sec, shown=f"{bad}件")
     bad = int((~frame.loc[frame.relaxed_total == 0, "targets_match"]).sum())
     C.add(f"{design}.targets_match", "設計", "目標の人数と実際の人数が一致（条件をゆるめた球団を除く。外れた球団数）", bad, None, 0, section=sec, shown=f"{bad}球団")
+    # --- 入団経路・入団年齢・誕生月
+    tables["career"], career_checks = career_tables(main_records)
+    C.extend(career_checks)
     # --- 背番号
     tables["usage"], tables["bands"], uni = uniform_tables(main_records)
     C.extend(uniform_checks(uni))
@@ -1003,11 +1162,12 @@ def real_se_map(data: dict[str, list[dict[str, Any]]], boot: int) -> dict[str, f
         strength_records = data["strength"]
         out.update(checklib.bootstrap_se(lambda metrics: strength_tables(strength_records, metrics)[2], real["metrics"], lambda f, rng: checklib.resample_frame(f, rng), n=boot, offset=True))
     out.update(uniform_real_se())
+    out.update(career_real_se())
     return out
 
 
 def uniform_real_se() -> dict[str, float]:
-    """背番号の実在側の誤差。割合は件数（二項分布）、年齢は選手のばらつき（標準偏差÷√人数）から求める。"""
+    """背番号の実在側の誤差。割合は件数（二項分布）、年齢は選手のばらつき（標準偏差÷√人数。2022〜2026年版の年末満年齢）から求める。"""
     stats = team_lib.load_uniform_number_stats()
     out: dict[str, float] = {}
     key = f"{SCRIPT}.uniform"
@@ -1021,16 +1181,15 @@ def uniform_real_se() -> dict[str, float]:
         share = UNIFORM_FOREIGN_RANGE_REAL[band]
         if total_foreign:
             out[f"{key}.foreign_range.{band}"] = math.sqrt(share * (1 - share) / total_foreign)
-    from generator import real_data
-
-    players = real_data.load_real_players((real_data.AGE_SEASON,))
-    if players is not None:
-        players = players[~players["is_foreign"]].assign(band=lambda f: f["uniform_number"].map(team_lib.uniform_number_band))
-        for (role, band), (_mean, _u23, _o31) in UNIFORM_AGE_TARGETS.items():
-            part = players[(players["role"] == role) & (players["band"] == band)]["age"].dropna()
-            role_key = {"野手": "fielder", "投手": "pitcher"}[role]
-            if len(part) > 1:
-                out[f"{key}.age.{role_key}.{band}.mean"] = float(part.std() / math.sqrt(len(part)))
+    for role, band in UNIFORM_AGE_KEYS:
+        real = UNIFORM_AGE_REAL[role][band]
+        role_key = {"野手": "fielder", "投手": "pitcher"}[role]
+        out[f"{key}.age.{role_key}.{band}.mean"] = float(real["sd"] / math.sqrt(real["n"]))
+        n = real["n"]
+        if (role, band) == ("野手", "31-69"):
+            out[f"{key}.age.fielder.31-69.over31"] = math.sqrt(real["o31"] * (1 - real["o31"]) / n)
+        if (role, band) == ("野手", "0-10"):
+            out[f"{key}.age.fielder.0-10.over31"] = math.sqrt(real["o31"] * (1 - real["o31"]) / n)
     return out
 
 
@@ -1125,6 +1284,9 @@ def main() -> None:
         to_markdown(comp.drop(columns=["列"])), "",
         "## 年齢帯別の特能・ランク（特能ランク年齢補正_改修指示.md、日本人）", "",
         *age_lines,
+        f"## {CAREER_SECTION}", "",
+        "実在は2022〜2026年版の日本人（年末満年齢）。単位は%。", "",
+        to_markdown(tables["career"]), "",
     ]
 
     # --- 戦力

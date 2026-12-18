@@ -11,9 +11,9 @@
 - 球団生成で作った球団の日本人野手を、実在（2024〜2026年版の日本人野手1,103人）と比べる。
 - 判定する項目（指示書2-1）: 全体の平均、5%・25%・中央・75%・95%、ポジションごとの平均・標準偏差、打席ごとの平均（右打・左打）、
   同じポジションの中の左右差（一塁手・二塁手・外野手・捕手）、年齢帯ごとの差（22〜23歳から36歳〜まで。ポジションの平均を引いた値）。
-- 年齢帯ごとの差の目標は、実在の2つのデータの平均。年齢がわかるのは2026年版だけ（12球団、人数が少ない）で、2022〜2025年版は
-  2026年版の名簿から逆算した年齢（age_backcalc。2026年まで残った選手に偏る）を使うため、片方に強く合わせない。
-  実在側の誤差には、2つのデータの差の半分を足す。
+- 年齢帯ごとの差の目標は、2022〜2026年版の日本人野手を各年版の年末満年齢で数えた値（data/reference/real_age_birth_2022_2026.json の
+  check_references.fielder_speed_age。scripts/build_real_age_reference.py で作る）。実在側の誤差は 標準偏差/√人数。
+  以前は「2026年版」と「2022〜2025年版を2026年版の名簿から逆算した年齢（2026年まで残った選手に偏る）」の平均だった。
 - 走塁・盗塁・送球のランク（`野手の走力肩力ランク_改修指示.md` 2-1）: 走塁・盗塁は走力の帯、送球は肩力の帯ごとのランク点（実在±0.5）、
   走塁・盗塁・送球のランク点の全体（実在±0.2）、ランク点の合計（全体・左打・右打。実在±0.4）。ランク点は査定のランク点
   （D=0。generator/rating.py の ranked_points と同じ表）。持たない項目は D として数える。実在の値は
@@ -63,10 +63,11 @@ REAL_POSITION = {  # ポジション: (平均, 標準偏差)
 }
 REAL_BATS = {"右": 59.91, "左": 68.99}  # 両打は人数が少ない（14人）ので判定しない
 REAL_BATS_GAP = {"一塁手": 8.23, "二塁手": 7.33, "外野手": 4.10, "捕手": 4.85}  # 同じポジションの中の左打−右打
-# 年齢帯ごとの差（ポジションの平均を引いた走力の平均）。(2026年版, 2022〜2025年版の逆算)
+# 年齢帯ごとの差（ポジションの平均を引いた走力の平均）。(平均, 標準誤差, 人数)。2022〜2026年版の年末満年齢
 REAL_AGE_BANDS = {
-    "〜21": (-1.93, -2.27), "22〜23": (-0.59, -0.39), "24〜25": (-0.32, 1.35), "26〜27": (1.16, 3.39), "28〜29": (2.25, 2.99),
-    "30〜31": (4.83, -0.88), "32〜33": (-0.74, -2.43), "34〜35": (-1.75, -4.56), "36〜": (-6.81, -8.56),
+    label: tuple(values)
+    for label, values in json.loads((APP_DIR / "data" / "reference" / "real_age_birth_2022_2026.json").read_text(encoding="utf-8"))[
+        "check_references"]["fielder_speed_age"].items()
 }
 AGE_BANDS = (
     ("〜21", 0, 21), ("22〜23", 22, 23), ("24〜25", 24, 25), ("26〜27", 26, 27), ("28〜29", 28, 29),
@@ -115,8 +116,8 @@ def band_diffs(frame: pd.DataFrame, age_column: str) -> pd.Series:
 
 
 def evaluate(frame: pd.DataFrame, prefix: str = SCRIPT, info: bool = False) -> Checks:
-    """frame: 日本人野手（列 position, bats, 走力, age）。実在のときは season・age_backcalc もある
-    （位置・打席・分布は2024〜2026年版、年齢帯は2026年版と逆算の平均）。info=True ならすべて参考（個別生成）。"""
+    """frame: 日本人野手（列 position, bats, 走力, age）。実在のときは season もある（位置・打席・分布は2024〜2026年版。
+    年齢帯の実在の値は REAL_AGE_BANDS で、実在の選手データからは求めない）。info=True ならすべて参考（個別生成）。"""
     is_real = "season" in frame.columns
     main = frame[frame["season"] >= 2024] if is_real else frame
     checks = Checks(prefix)
@@ -141,19 +142,15 @@ def evaluate(frame: pd.DataFrame, prefix: str = SCRIPT, info: bool = False) -> C
         d = main[main["position"] == position]
         gap = d.loc[d["bats"] == "左", "走力"].mean() - d.loc[d["bats"] == "右", "走力"].mean()
         add("bats_gap", position, f"{position} 左右差（左打−右打）", gap, real, TOL_BATS_GAP, "{:+.2f}")
-    if is_real:  # 2つの実在データの平均（それぞれ、そのデータの中のポジションの平均を引く）
-        a = band_diffs(frame[frame["season"] == 2026], "age")
-        b = band_diffs(frame[frame["season"] <= 2025], "age_backcalc")
-        diffs = (a + b) / 2
-    else:
+    if not is_real:  # 実在の選手データ（local_data）は2022〜2025年版の年齢を持たないので、年齢帯は REAL_AGE_BANDS だけを使う
         diffs = band_diffs(frame, "age")
-    for label, _low, _high in AGE_BANDS:
-        real = float(np.mean(REAL_AGE_BANDS[label]))
-        target_kind = checklib.KIND_INFO if label == "〜21" else kind
-        value = float(diffs[label])
-        low, high = real - TOL_AGE, real + TOL_AGE
-        checks.add(f"{prefix}.age.{label}", target_kind, f"{label}歳 ポジションの平均との差", value, low, high, section=SECTIONS["age"],
-                   shown=f"{value:+.2f}", target=f"{low:+.2f}〜{high:+.2f}", real=f"{real:+.2f}（2026 {REAL_AGE_BANDS[label][0]:+.2f}／逆算 {REAL_AGE_BANDS[label][1]:+.2f}）")
+        for label, _low, _high in AGE_BANDS:
+            real, _se, n = REAL_AGE_BANDS[label]
+            target_kind = checklib.KIND_INFO if label == "〜21" else kind
+            value = float(diffs[label])
+            low, high = real - TOL_AGE, real + TOL_AGE
+            checks.add(f"{prefix}.age.{label}", target_kind, f"{label}歳 ポジションの平均との差", value, low, high, section=SECTIONS["age"],
+                       shown=f"{value:+.2f}", target=f"{low:+.2f}〜{high:+.2f}", real=f"{real:+.2f}（{n}人）")
     if "pt_走塁" in frame.columns:  # 実在の選手単位データ（local_data）にはランク特能の列が無い。実在の値は fielder_speed_rank_real.json
         rank_checks(checks, main, prefix, kind)
     if "rk_走塁" in frame.columns:
@@ -166,7 +163,7 @@ SECTIONS = {
     "position": "ポジションごとの平均・標準偏差",
     "bats": "打席ごとの平均",
     "bats_gap": "同じポジションの中の左右差",
-    "age": "年齢帯ごとの差（実在は2026年版と逆算の平均）",
+    "age": "年齢帯ごとの差（実在は2022〜2026年版の年末満年齢）",
     "rank_band": "走塁・盗塁（走力の帯）・送球（肩力の帯）のランク点（D=0。実在は2024〜2026年版の日本人野手。±0.5）",
     "rank_overall": "走塁・盗塁・送球のランク点の全体（実在±0.2）",
     "rank_total": "ランク点の合計（全体・左打・右打。実在±0.4）",
@@ -313,9 +310,9 @@ def real_japanese_fielders() -> pd.DataFrame | None:
     return players[(players["role"] == "野手") & (~players["is_foreign"])].reset_index(drop=True)
 
 
-def real_age_gap_halves() -> dict[str, float]:
-    """年齢帯ごとの、実在の2つのデータの差の半分。実在側の誤差に足す。"""
-    return {f"{SCRIPT}.age.{label}": abs(a - b) / 2 for label, (a, b) in REAL_AGE_BANDS.items()}
+def real_age_errors() -> dict[str, float]:
+    """年齢帯ごとの差の実在側の誤差（標準偏差/√人数）。"""
+    return {f"{SCRIPT}.age.{label}": se for label, (_mean, se, _n) in REAL_AGE_BANDS.items()}
 
 
 def grade_all(frame: pd.DataFrame, boot: int, quick: bool = False) -> list[checklib.Check]:
@@ -325,10 +322,8 @@ def grade_all(frame: pd.DataFrame, boot: int, quick: bool = False) -> list[check
     se_gen = checklib.bootstrap_se(evaluate_checks, frame, lambda f, rng: checklib.resample_frame(f, rng, "team_key"), n=boot) if boot else {}
     real = real_japanese_fielders() if boot else None
     se_real = checklib.bootstrap_se(evaluate_checks, real, checklib.resample_frame, n=boot) if real is not None else {}
-    for key, half in real_age_gap_halves().items():
-        if key in se_real:
-            se_real[key] += half
     if boot:
+        se_real.update(real_age_errors())
         se_real.update(real_rank_errors())
         se_real.update(rank_shape.real_errors(SCRIPT, SHAPE_KEYS))
     return checklib.grade(checks, se_gen=se_gen, se_real=se_real, all_info=quick)
@@ -378,9 +373,9 @@ def print_reference(generated: pd.DataFrame) -> None:
     print("\n[年齢帯ごとの差（改修前・今回・実在。参考。ポジションの平均を引いた値）]")
     rows = []
     for label, _low, _high in AGE_BANDS:
-        a, b = REAL_AGE_BANDS[label]
+        real, _se, n = REAL_AGE_BANDS[label]
         rows.append({"年齢帯": label, "改修前": BEFORE["age"].get(label, np.nan), "今回": round(float(diffs[label]), 2),
-                     "実在2026": a, "逆算": b, "平均": round((a + b) / 2, 2)})
+                     "実在": round(real, 2), "実在の人数": n})
     print(pd.DataFrame(rows).to_string(index=False))
     team_mean = generated.groupby("team_key")["走力"].mean()
     print(f"\n[球団ごとの走力の平均の標準偏差（参考）] {team_mean.std():.2f}（球団生成の日本人野手。実在の目安は 1.59。球団ごとの散らばりは validate_team_mode.py）")
