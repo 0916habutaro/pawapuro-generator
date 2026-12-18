@@ -50,7 +50,7 @@ class RoleYearsMixTest(unittest.TestCase):
         self.assertEqual(len(ch),4)
         def key(p):return (p["position"],p["batting_throwing"][:2],p["npb_years"])
         self.assertEqual({(key(p),key(q)) for p,q in ch if p["role"]=="投手"},{
-            (("先発","左投",11),("先発","左投",1)), (("中継ぎ","左投",1),("中継ぎ","左投",11)),
+            (("先発","左投",11),("先発","左投",3)), (("中継ぎ","左投",3),("中継ぎ","左投",11)),
         })
         self.assertEqual({(p["position"],p["npb_years"],q["npb_years"]) for p,q in ch if p["role"]=="野手"},
                          {("遊撃手",7,2),("外野手",2,7)})

@@ -45,8 +45,12 @@ from checklib import KIND_REAL, Checks, in_range  # noqa: E402
 SCRIPT = "check_foreign_balance"
 # 実在の外国人の人数（2024〜2026年版、投手122人／野手102人）。実在側の誤差を、生成側の誤差の人数比で見積もる
 REAL_N = {"投手": 122, "野手": 102}
-# 実在の人数が上と違う項目（id の末尾 → 人数）。走力の外野手・遊撃手は2022〜2026年版（野手172人）、年齢は2026年版（野手32人）と比べる
-REAL_N_BY_ITEM = {"走力（外野手）": 172, "走力（遊撃手）": 172, "年齢の平均": 32}
+# 外国人野手の年齢。2024〜2026年版の年末満年齢（data/reference/real_age_birth_2022_2026.json の check_references.foreign_fielder_age）。
+# 以前は2026年版の 29.13（32人）だった。平均, 標準偏差, 人数
+REAL_FOREIGN_FIELDER_AGE = json.loads((Path(__file__).resolve().parents[1] / "data" / "reference" / "real_age_birth_2022_2026.json").read_text(encoding="utf-8"))[
+    "check_references"]["foreign_fielder_age"]["2024-2026"]
+# 実在の人数が上と違う項目（id の末尾 → 人数）。走力の外野手・遊撃手は2022〜2026年版（野手172人）、年齢は年齢の分かる2024〜2026年版の野手と比べる
+REAL_N_BY_ITEM = {"走力（外野手）": 172, "走力（遊撃手）": 172, "年齢の平均": REAL_FOREIGN_FIELDER_AGE[2]}
 REAL_SECTION = "実在（2024〜2026年版）"
 # 「実在（2024〜2026年版）」の節の実在の値（外国人の残り_改修指示.md 0章・2-1）
 REAL_PITCHER = {
@@ -55,7 +59,7 @@ REAL_PITCHER = {
 }
 REAL_FIELDER = {
     "走力": 59.49, "走力_2022": 57.61, "走力（外野手）": 63.93, "走力（遊撃手）": 72.85,  # 外野手・遊撃手の判定は2022〜2026年版
-    "走力（外野手）_2024": 65.86, "走力（遊撃手）_2024": 76.56, "年齢": 29.13, "ミートSD": 12.16, "パワーSD": 11.52,
+    "走力（外野手）_2024": 65.86, "走力（遊撃手）_2024": 76.56, "年齢": round(REAL_FOREIGN_FIELDER_AGE[0], 2), "ミートSD": 12.16, "パワーSD": 11.52,
 }
 
 # ---------------------------------------------------------------- 共通
@@ -317,7 +321,7 @@ def real_fielder_rows(R, df):
         v, r = rn[df.position == position].mean(), real[key]
         R.add(s, key, num(v, 1), v, round(r - 4, 2), round(r + 4, 2), f"{r:.1f}（2022〜26。2024〜26 {real[key + '_2024']:.1f}）")
     v = pd.to_numeric(df.age, errors="coerce").mean()
-    R.add(s, "年齢の平均", num(v, 1), v, round(real["年齢"] - 0.8, 2), round(real["年齢"] + 0.8, 2), f"{real['年齢']:.1f}（2026年版）")
+    R.add(s, "年齢の平均", num(v, 1), v, round(real["年齢"] - 0.8, 2), round(real["年齢"] + 0.8, 2), f"{real['年齢']:.1f}（2024〜2026年版の年末満年齢）")
     for name, x, key in [("ミートの標準偏差", mt, "ミートSD"), ("パワーの標準偏差", pw, "パワーSD")]:
         v, r = x.std(), real[key]
         R.add(s, name, num(v, 1), v, round(r * 0.80, 2), round(r * 1.15, 2), f"{r:.1f}（範囲は実在の0.80〜1.15倍）")

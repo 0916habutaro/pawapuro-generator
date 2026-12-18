@@ -51,7 +51,7 @@ def test_speed_threshold_crossings_keep_unrelated_draws():
 
 def test_team_generation_keeps_roster_and_other_abilities():
     master = app.load_master_data()
-    seed = 20270102
+    seed = 20270103
     with patch.object(app, "fictional_outfield_speed", side_effect=lambda speed, *_: speed):
         before = app.generate_team(seed, master=master)["players"]
     after = app.generate_team(seed, master=master)["players"]

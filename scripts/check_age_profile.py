@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """架空球団用（日本人）の特殊能力の数・ランク特能・査定値・若手の能力の年齢帯別チェッカー。
 
-基準は `特能ランク年齢補正_改修指示.md` §1・§3 と `若手能力の幅_改修指示.md` §1・§3。実在は data/reference/real_age_profile_2022_2026.csv
-（特能の数は2022〜2026の5年まとめ、ランクは2026のみ）を、単調に変わるように平滑化した値。
+基準は `特能ランク年齢補正_改修指示.md` §1・§3 と `若手能力の幅_改修指示.md` §1・§3。
+特能の数（青特・金特／赤特／緑特）の目標は、2022〜2026年版の日本人を各年版の年末満年齢で数えた値
+（data/reference/real_age_birth_2022_2026.json の check_references.age_profile。scripts/build_real_age_reference.py で作る）を、
+年齢とともに減らないようにならした値。ランクの目標は2026年版の値（年齢の数え方は同じ）。
+以前は2026年版の名簿から逆算した年齢（2026年まで残った選手だけ）で数えていた。
 目標値を変えたときは、このファイルの TARGETS / YOUNG_TARGETS も合わせて直すこと。
 
 使い方:
@@ -34,6 +37,8 @@ APP_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP_DIR))
 sys.path.insert(0, str(APP_DIR / "scripts"))
 
+import json  # noqa: E402
+
 import pandas as pd  # noqa: E402
 
 import checklib  # noqa: E402
@@ -64,22 +69,56 @@ USAGE_ITEMS = {
     "セーブ狙い", "人気者", "投球位置左", "投球位置右", "チームプレイ×",
 }
 
-# 年齢帯ごとの目標（指示書 §1 を平滑化）。値は BANDS の順。
+REAL_REFERENCE_PATH = APP_DIR / "data" / "reference" / "real_age_birth_2022_2026.json"
+REAL_AGE_PROFILE = json.loads(REAL_REFERENCE_PATH.read_text(encoding="utf-8"))["check_references"]["age_profile"]
+
+
+def non_decreasing(values: list[float], weights: list[float]) -> list[float]:
+    """減る所を、隣と人数の重みつき平均でならす（単調回帰）。"""
+    blocks = [[v, w, 1] for v, w in zip(values, weights)]
+    i = 0
+    while i < len(blocks) - 1:
+        if blocks[i][0] > blocks[i + 1][0]:
+            (v1, w1, c1), (v2, w2, c2) = blocks[i], blocks[i + 1]
+            blocks[i:i + 2] = [[(v1 * w1 + v2 * w2) / (w1 + w2), w1 + w2, c1 + c2]]
+            i = max(i - 1, 0)
+        else:
+            i += 1
+    return [round(v, 2) for v, _, c in blocks for _ in range(c)]
+
+
+def real_special_target(role: str, metric: str) -> list[float]:
+    bands = REAL_AGE_PROFILE[role]
+    return non_decreasing([bands[band][metric] for band in BANDS], [bands[band]["n"] for band in BANDS])
+
+
+# 年齢帯ごとの目標。値は BANDS の順。
 TARGETS = {
     "野手": {
-        "n_pos": [1.05, 1.6, 2.5, 3.1, 3.85],
-        "n_neg": [0.33, 0.55, 0.70, 0.85, 1.0],
-        "n_green": [0.6, 0.85, 1.2, 1.55, 1.6],
+        "n_pos": real_special_target("野手", "n_pos"),
+        "n_neg": real_special_target("野手", "n_neg"),
+        "n_green": real_special_target("野手", "n_green"),
         "rk_pts": [-4.2, -1.3, 0.8, 2.0, 1.5],
         "rk_hi": [0.03, 0.21, 0.32, 0.78, 0.59],
     },
     "投手": {
-        "n_pos": [1.3, 2.2, 3.0, 3.5, 4.0],
+        "n_pos": real_special_target("投手", "n_pos"),
         "n_neg": [checklib.baselines()[f"check_age_profile.individual.pitcher.n_neg.band.{band}"]["value"] for band in BANDS],  # 投手の赤特は修正前の値のまま（固定。data/config/check_baselines.json）
-        "n_green": [0.19, 0.24, 0.33, 0.48, 0.75],
+        "n_green": real_special_target("投手", "n_green"),
         "rk_pts": [-3.9, -2.9, 1.3, 1.8, 2.2],
         "rk_hi": [0.09, 0.11, 0.46, 0.76, 0.76],
     },
+}
+# 年齢帯の特能の数の範囲（指示書 §1）。実在を年末満年齢で数え直したとき、範囲の幅はそのままで、目標が動いた分だけずらした。
+#   野手 緑特 〜21 0.5〜0.8 → 0.35〜0.65（目標 0.60 → 0.47）、30〜33 1.5〜2.0 → 1.7〜2.2（1.55 → 1.74）、34以上 1.5〜2.0 → 1.65〜2.15（1.60 → 1.74）
+#   野手 赤特 〜21 0.2〜0.5 → 0.15〜0.45（0.33 → 0.27）、34以上 0.85〜1.15 → 0.75〜1.05（1.00 → 0.92）
+#   投手 緑特 34以上 0.55〜0.95 → 0.6〜1.0（0.75 → 0.82）
+SPECIAL_BAND_RANGES = {
+    "野手": {
+        ("n_green", 0): (0.35, 0.65), ("n_green", 3): (1.7, 2.2), ("n_green", 4): (1.65, 2.15),
+        ("n_neg", 0): (0.15, 0.45), ("n_neg", 4): (0.75, 1.05),
+    },
+    "投手": {("n_green", 4): (0.6, 1.0)},
 }
 # 修正前の全年齢の値（個別生成 seed 1〜5000、球団生成 500球団）は data/config/check_baselines.json（「固定」）。全体が動いていないことの確認に使う。
 # 球団・投手の査定値の平均は 296.8 → 291.9、特能の数は 4.33 → 4.27 に更新した（PR #107・#108）。
@@ -104,22 +143,28 @@ YOUNG_METRICS = {
 }
 FIELDER_ABILITY_COLUMNS = {"contact": "ミート", "power": "パワー", "run": "走力", "arm": "肩力", "field": "守備力", "catch": "捕球"}
 # 目標: (平均の下限, 上限, 標準偏差の下限, 上限)。None の項目は表示だけ（判定しない）。
+# 投手の目標は、実在を年末満年齢で数え直したとき（下の YOUNG_REAL）、範囲の幅はそのままで、実在の平均・SDが動いた分だけずらした
+# （例: 20〜21 の球速 151.2 → 150.8 なので 151〜152 → 150.6〜151.6、コントロール 45.4 → 44.3 なので 44〜47 → 42.9〜45.9）。
 YOUNG_TARGETS = {
     "投手": {
-        "〜19": {"speed": (150, 151, 2.7, 3.3), "control": (40, 43, 9, 11), "stamina": (39, 42, 5, 7), "mvsum": (4.4, 5.1, 0.7, 1.1), "mvmax": (2.3, 2.8, 0.4, 0.7)},
-        "20〜21": {"speed": (151, 152, 3.0, 3.6), "control": (44, 47, 10, 12), "stamina": (44, 47, 7, 9)},
+        "〜19": {"speed": (149.9, 150.9, 2.8, 3.4), "control": (40.6, 43.6, 8.1, 10.1), "stamina": (39.1, 42.1, 5.2, 7.2),
+                "mvsum": (4.3, 5.0, 0.7, 1.1), "mvmax": (2.25, 2.75, 0.45, 0.75)},
+        "20〜21": {"speed": (150.6, 151.6, 3.2, 3.8), "control": (42.9, 45.9, 9.7, 11.7), "stamina": (43.4, 46.4, 6.6, 8.6)},
     },
     "野手": {
         "〜19": {"contact": (29, 33, 6, 8.5), "power": (41, 46, 9, 11.5), "run": (59, 63, 10, 12.5), "arm": (65, 69, 8, 10), "field": (35, 40, 6, 9), "catch": (34, 39, 5.5, 8), "traj": (2.4, 2.7, None, None)},
         "20〜21": {"contact": (31, 36, 7, 10), "power": (45, 50, 8, 10.5), "run": (59, 63, 12, 14), "arm": (63, 68, 9, 11), "field": (39, 44, 7, 9.5), "catch": (36, 41, 7, 9.5)},
     },
 }
-# 実在（data/reference/real_age_profile_2022_2026.csv。投手は2022〜2026、野手は2026のみ）。平均, 標準偏差
+# 実在。平均, 標準偏差。投手の能力は2022〜2026年版の年末満年齢（data/reference/real_age_birth_2022_2026.json の
+# check_references.young_pitcher）、投手の査定と野手は2026年版のみ（data/reference/real_age_profile_2022_2026.csv）。
+_YOUNG_PITCHER_REAL = json.loads(REAL_REFERENCE_PATH.read_text(encoding="utf-8"))["check_references"]["young_pitcher"]
+_YOUNG_PITCHER_RATING = {"〜19": (196, 24), "20〜21": (235, 54), "22〜23": (260, 41)}
 YOUNG_REAL = {
     "投手": {
-        "〜19": {"speed": (150.1, 2.7), "control": (40.4, 9.6), "stamina": (39.9, 5.0), "nb": (2.6, 0.5), "mvsum": (4.7, 0.8), "mvmax": (2.5, 0.5), "rating": (196, 24)},
-        "20〜21": {"speed": (151.2, 3.2), "control": (45.4, 11.1), "stamina": (45.8, 7.9), "nb": (2.65, 0.5), "mvsum": (5.8, 1.4), "mvmax": (3.0, 0.8), "rating": (235, 54)},
-        "22〜23": {"speed": (152.3, 3.2), "control": (48.5, 10.8), "stamina": (51.3, 8.3), "nb": (2.8, 0.4), "mvsum": (6.4, 1.3), "mvmax": (3.2, 0.8), "rating": (260, 41)},
+        band: {**{metric: (round(values[0], 2), round(values[1], 2)) for metric, values in _YOUNG_PITCHER_REAL[band].items()},
+               "rating": _YOUNG_PITCHER_RATING[band]}
+        for band in YOUNG_BANDS
     },
     "野手": {
         "〜19": {"contact": (31.8, 6.2), "power": (41.1, 11.0), "run": (62.5, 10.4), "arm": (68.1, 8.3), "field": (35.6, 6.5), "catch": (34.3, 5.4), "traj": (2.6, None), "rating": (178, 22)},
@@ -332,14 +377,12 @@ def evaluate(frame: pd.DataFrame, role: str, source: str = "個別") -> Checks:
     add("n_pos.band_diff_max", "青特・金特：各年齢帯が目標±0.35（最大のずれ）", max(abs(d) for d in diffs), None, 0.35, " / ".join(f"{d:+.2f}" for d in diffs))
     low, high = (0.35, 0.5) if role == "野手" else (0.30, 0.45)
     add("n_pos.age_corr", f"青特・金特：年齢との相関 {low}〜{high}", corr("n_pos"), low, high, f"{corr('n_pos'):.3f}")
-    if role == "野手":
-        add("n_green.band21", "緑特：〜21 が 0.5〜0.8", mean(BANDS[0], "n_green"), 0.5, 0.8)
-        add("n_green.band30", "緑特：30〜33 が 1.5〜2.0", mean(BANDS[3], "n_green"), 1.5, 2.0)
-        add("n_green.band34", "緑特：34以上 が 1.5〜2.0", mean(BANDS[4], "n_green"), 1.5, 2.0)
-        add("n_neg.band21", "赤特：〜21 が 0.2〜0.5", mean(BANDS[0], "n_neg"), 0.2, 0.5)
-        add("n_neg.band34", "赤特：34以上 が 0.85〜1.15", mean(BANDS[4], "n_neg"), 0.85, 1.15)
-    else:
-        add("n_green.band34", "緑特：34以上 が 0.55〜0.95", mean(BANDS[4], "n_green"), 0.55, 0.95)
+    names = {"n_green": "緑特", "n_neg": "赤特"}
+    keys = {0: "band21", 3: "band30", 4: "band34"}
+    for (metric, index), (low, high) in SPECIAL_BAND_RANGES[role].items():
+        band = BANDS[index]
+        add(f"{metric}.{keys[index]}", f"{names[metric]}：{band} が {low:g}〜{high:g}", mean(band, metric), low, high)
+    if role == "投手":
         # 投手の赤特は修正前の値のまま（固定）。基準値は data/config/check_baselines.json
         for band in BANDS:
             C.fixed(f"{prefix}.n_neg.band.{band}", f"赤特：{band} が修正前の値", mean(band, "n_neg"), 0.15, section=sec)

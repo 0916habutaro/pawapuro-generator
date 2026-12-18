@@ -533,10 +533,11 @@ def check_common(d):
     R = Result(f"{SCRIPT}.common")
     s = "プロ入り年齢（2026）"
     if d.entry_route.notna().any():
-        v = (d.entry_route == "その他").mean(); R.add(s, "入団経路「その他」", pct(v), ok_range(v, hi=0.02), "2%以下", "1.3%")
+        # 実在は2022〜2026年版の日本人（data/reference/real_age_birth_2022_2026.json の check_references.entry。以前は2026年版の 1.3%）
+        v = (d.entry_route == "その他").mean(); R.add(s, "入団経路「その他」", pct(v), ok_range(v, hi=0.01), "1%以下", "0.2%")
     gap = pd.to_numeric(d.entry_gap, errors="coerce")
     if gap.notna().any():
-        v = (gap >= 25).mean(); R.add(s, "年齢−プロ年数が25以上", pct(v), ok_range(v, hi=0.05), "5%以下", "2.4%")
+        v = (gap >= 25).mean(); R.add(s, "年齢−プロ年数が25以上", pct(v), ok_range(v, hi=0.05), "5%以下", "3.3%")
     return R
 
 
