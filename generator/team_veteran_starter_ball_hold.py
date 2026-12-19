@@ -30,7 +30,9 @@ def adjust(players, ability_rows, *, make_sub_rng, ability_numeric_value, is_cou
         rng = make_sub_rng(p["seed"], NAMESPACE)
         if rng.random() >= chance:
             continue
-        preferred = PICKOFF if rng.random() < 0.78 else REACTION
+        # 右の中〜高制球帯は牽制○を優先し、反応○への置換を少し減らす。
+        prefer_pickoff = 0.90 if hand == "右" and control >= 55 else 0.78
+        preferred = PICKOFF if rng.random() < prefer_pickoff else REACTION
         alternate = REACTION if preferred == PICKOFF else PICKOFF
         used = {by_name.get(name, {}).get("group") for name in specials if name != HOLD}
         for name in (preferred, alternate):
@@ -38,5 +40,9 @@ def adjust(players, ability_rows, *, make_sub_rng, ability_numeric_value, is_cou
             if (name not in specials and row.get("kind") == "blue"
                     and row.get("target_role") == "投手" and is_countable_special(name)
                     and (not row.get("group") or row["group"] not in used)):
+                # 左では牽制○まで押し上げないよう、打球反応○の一部だけ見送る。
+                # 後から他の特能を選ばず、元の球持ち○を残す。
+                if name == REACTION and hand == "左" and rng.random() >= 0.45:
+                    break
                 p["special_abilities"] = [name if item == HOLD else item for item in specials]
                 break
