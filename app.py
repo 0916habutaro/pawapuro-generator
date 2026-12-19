@@ -11343,6 +11343,106 @@ def adjust_team_residual_pitcher_mix(domestic_players, foreign_players, master, 
     )
 
 
+def adjust_team_young_right_pitchers(domestic_players, foreign_players, master, profile, team_seed):
+    """Reallocate up to one role pair and one lawful entry-route slot."""
+    from generator import young_right_pitcher_mix
+
+    def apply(options, key, rate, jobs):
+        rng = make_sub_rng(team_seed, key)
+        if not options or rng.random() >= rate:
+            return ()
+        options = list(options)
+        for _ in range(min(3, len(options))):
+            i = rng.choices(range(len(options)), weights=[w for _, w in options])[0]
+            plan, _ = options.pop(i)
+            names = {p["name"] for p in (*domestic_players, *foreign_players)}
+            seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
+            result = []
+            for slot, spec, career, keep_archetype in jobs(plan):
+                draw = make_sub_rng(team_seed, f"{key}:{slot['seed']}:{spec['position']}:{career[0]}")
+                new = redraw_team_native_slot(
+                    spec, master, profile, career, slot["age"], slot["player_class"], draw,
+                    names, seeds, role="投手", match_same_archetype=keep_archetype,
+                )
+                if new is None:
+                    break
+                new.update({k: slot[k] for k in ("team_seed", "roster_index", "roster_group",
+                                                 "roster_year", "uniform_number")})
+                result.append((slot, new))
+            if len(result) != len(jobs(plan)):
+                continue
+            _apply_native_pitcher_slot_adjustments([p for _, p in result])
+            for old, new in result:
+                old.clear()
+                old.update(new)
+            return tuple(p["roster_index"] for p, _ in result)
+        return ()
+
+    def role_jobs(pair):
+        return [(p, {**p, "position": q["position"], "archetype": q["archetype"],
+                      **{k: q[k] for k in PITCHER_APTITUDE_KEYS}},
+                 (p["npb_years"], p["entry_route"]), True) for p, q in (pair, pair[::-1])]
+
+    swap, cross = young_right_pitcher_mix.role_choices(domestic_players)
+    def weighted(options):
+        return [(plan, 1.5 if plan[0]["starter_aptitude"] in ("◎", "○") else 1.0)
+                for plan in options]
+    used = apply(weighted(swap), "team_young_right_society_role_v1", 0.82, role_jobs)
+    if not used:
+        used = apply(weighted(cross), "team_young_right_school_role_v1", 0.52, role_jobs)
+    apply(young_right_pitcher_mix.independent_choices(domestic_players, team_tenure_routes, used),
+          "team_young_right_independent_route_v1", 0.85,
+          lambda plan: [(plan[0], plan[0], plan[1], True)])
+
+
+def adjust_team_young_right_relief_routes(domestic_players, foreign_players, master, profile, team_seed, age_targets):
+    """Rebuild at most one young domestic middle-relief card, never a starter."""
+    from generator import young_right_pitcher_mix
+
+    class_weights = team_class_weights_by_age(profile, "投手")
+    def class_allowed(age, label):
+        return dict(class_weights.get(age, ())).get(label, 0) > 0
+
+    names = {p["name"] for p in (*domestic_players, *foreign_players)}
+    seeds = {p["seed"] for p in (*domestic_players, *foreign_players)}
+
+    def apply(options, suffix, rate):
+        rng = make_sub_rng(team_seed, f"team_young_right_relief_route_{suffix}")
+        if not options or rng.random() >= rate:
+            return False
+        for _ in range(min(3, len(options))):
+            i = rng.choices(range(len(options)), weights=[w for _, w in options])[0]
+            (old, age, career), _ = options.pop(i)
+            old_band, new_band = age_band_of(old["age"]), age_band_of(age)
+            if old_band != new_band and age_targets[old_band] <= 0:
+                continue
+            draw = make_sub_rng(team_seed, f"team_young_right_relief_route_slot_{suffix}:{old['seed']}:{age}:{career[0]}:{career[1]}")
+            new = redraw_team_native_slot(
+                old, master, profile, career, age, old["player_class"], draw,
+                names, seeds, role="投手", match_same_archetype=True,
+            )
+            if new is None:
+                continue
+            _apply_native_pitcher_slot_adjustments([new])
+            new.update({k: old[k] for k in ("team_seed", "roster_index", "roster_group",
+                                             "roster_year", "uniform_number")})
+            apply_linked_birthday(new)
+            if old_band != new_band:
+                age_targets[old_band] -= 1
+                age_targets[new_band] += 1
+            old.clear()
+            old.update(new)
+            return True
+        return False
+
+    if not apply(young_right_pitcher_mix.relief_route_choices(
+        domestic_players, team_tenure_routes, age_band_of, class_allowed,
+    ), "v2", 0.74):
+        apply(young_right_pitcher_mix.relief_route_gap_choices(
+            domestic_players, team_tenure_routes, age_band_of, class_allowed,
+        ), "gap_v1", 0.68)
+
+
 def adjust_team_excess_right_starter(domestic_players, foreign_players, master, profile, team_seed,
                                      pitcher_slots, starter_type_goal):
     """Change one planned starter slot together with its roster and type targets."""
@@ -11388,7 +11488,9 @@ def adjust_team_excess_right_starter(domestic_players, foreign_players, master, 
 def redraw_team_native_slot(slot, master, profile, career, age, label, draw, names, seeds, *, role, match_same_archetype=False):
     spec = age, label, slot["position"], slot["batting_throwing"]
     def match_pitcher_aptitude(info):
-        return info.get("stage") in ("early", "type") or all(
+        if info.get("stage") == "type":
+            return not match_same_archetype or info.get("archetype") == slot["archetype"]
+        return info.get("stage") == "early" or all(
             info.get(k) == slot.get(k) for k in PITCHER_APTITUDE_KEYS
         )
 
@@ -11406,6 +11508,8 @@ def redraw_team_native_slot(slot, master, profile, career, age, label, draw, nam
         if new is None or new["nationality"] != "日本" or new["name"] in names:
             continue
         if tuple(new[k] for k in ("age", "player_class", "position", "batting_throwing")) != spec:
+            continue
+        if match_same_archetype and new["archetype"] != slot["archetype"]:
             continue
         if (new["npb_years"], new["entry_route"]) != career:
             continue
@@ -11910,6 +12014,7 @@ def _generate_team_once(
         adjust_team_residual_pitcher_mix(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_excess_right_starter(domestic_players, foreign_players, master, profile, team_seed,
                                         pitcher_slots, type_goal["先発"])
+        adjust_team_young_right_pitchers(domestic_players, foreign_players, master, profile, team_seed)
     # 誕生月は表示だけの値。入団経路・年数が確定してから、入団年齢（早生まれ）に合わせる
     for player in (*domestic_players, *players):
         apply_linked_birthday(player)
@@ -11924,6 +12029,7 @@ def _generate_team_once(
     if roster_version == "v1":
         adjust_team_pitcher_tenure_traits(domestic_players, team_seed)
         adjust_team_residual_pitcher_rank_tails(domestic_players)
+        adjust_team_young_right_relief_routes(domestic_players, foreign_players, master, profile, team_seed, age_targets)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
