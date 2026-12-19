@@ -23,11 +23,13 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-from generator import real_data
+from generator import mid_third_base_ranked_traits, real_data
 from generator import team_analysis as ta
 from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_tenure, highschool_shortstop, college_second_base, college_outfield, veteran_first_base, veteran_shortstop, mid_position_mix, role_years_mix, tenure_source_mix, starter_year_balance
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
+from generator.mid_right_slow_starter import adjust_team_mid_right_slow_starter
 from generator.rating import player_rating, ranked_points
+from generator.team_mid_left_starter_movement import adjust_team_mid_left_starter_movement
 from generator.team import (
     CLASS_TARGET_NAMESPACE,
     COMPOSITION_ITEMS,
@@ -11781,6 +11783,20 @@ def draw_team_third_year_left_starter_slot(
     return None
 
 
+def adjust_team_targeted_veteran_traits(players: list[dict[str, Any]], master: MasterData) -> None:
+    """Apply the narrow late v1 adjustments without rerolling players or roster slots."""
+    adjust_team_mid_right_slow_starter(
+        players, master.abilities, make_sub_rng=make_sub_rng,
+        special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
+        ability_numeric_value=ability_numeric_value,
+    )
+    adjust_team_mid_left_starter_movement(
+        players, pitch_master=BREAKING_BY_NAME, pitch_movement=pitch_movement,
+        make_sub_rng=make_sub_rng, young_max_age=FICTIONAL_YOUNG_BREAKING_MAX_AGE,
+    )
+    mid_third_base_ranked_traits.adjust(players, make_sub_rng)
+
+
 def _generate_team_once(
     team_seed: int, team_name: str, master: MasterData | None,
     profile: TeamProfile | None, roster_version: str, attempt: int,
@@ -12084,6 +12100,7 @@ def _generate_team_once(
         adjust_team_pitcher_tenure_traits(domestic_players, team_seed)
         adjust_team_residual_pitcher_rank_tails(domestic_players)
         adjust_team_young_right_relief_routes(domestic_players, foreign_players, master, profile, team_seed, age_targets)
+        adjust_team_targeted_veteran_traits(domestic_players, master)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
