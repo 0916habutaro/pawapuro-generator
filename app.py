@@ -11783,6 +11783,51 @@ def draw_team_third_year_left_starter_slot(
     return None
 
 
+def young_left_relief_exchange_shape(new, outgoing_role):
+    """Keep the existing role's primary movement scale when redrawing a card."""
+    total = primary_total_movement(new["breaking_balls"])
+    prior_total = primary_total_movement(outgoing_role["breaking_balls"])
+    if new["position"] != "先発":
+        return prior_total - 3 <= total <= prior_total
+    speed = ability_numeric_value(new["abilities"], "球速")
+    control = ability_numeric_value(new["abilities"], "コントロール")
+    stamina = ability_numeric_value(new["abilities"], "スタミナ")
+    prior_stamina = ability_numeric_value(outgoing_role["abilities"], "スタミナ")
+    prior_control = ability_numeric_value(outgoing_role["abilities"], "コントロール")
+    # 148–150 km/h is the underrepresented central band for left starters.
+    # 新たな左先発を加えても、この層で不足する制球を押し下げない。
+    if (speed is None or not 148 <= speed <= 150 or control is None or control < 56
+            or stamina is None or prior_stamina is None):
+        return False
+    # 高制球帯の人数と球種数は、役割の入れ替えで動かさない。
+    if prior_control is None or (control >= 65) != (prior_control >= 65):
+        return False
+    if control >= 65 and len(primary_breaking_balls(new["breaking_balls"])) != len(
+        primary_breaking_balls(outgoing_role["breaking_balls"])
+    ):
+        return False
+    # A bounded contribution test avoids flattening the starter movement/stamina
+    # association. Center and scale are coarse values for the starter population.
+    def pair_score(movement, sta):
+        x, y = (movement - 6.5) / 2.4, (sta - 57) / 10
+        return x * y - 0.25 * (x * x + y * y)
+
+    return abs(total - prior_total) <= 2 and abs(stamina - prior_stamina) <= 10 and (
+        pair_score(total, stamina) >= pair_score(prior_total, prior_stamina) - 0.08
+    )
+
+
+def adjust_team_young_left_relief_concentration(domestic_players, foreign_players, master, profile, team_seed):
+    from generator import team_young_left_relief_concentration
+
+    return team_young_left_relief_concentration.adjust(
+        domestic_players, foreign_players, master, profile, team_seed,
+        make_rng=make_sub_rng, redraw=redraw_team_native_slot, aptitude_keys=PITCHER_APTITUDE_KEYS,
+        fix_pitches=_apply_native_pitcher_slot_adjustments, link_birthday=apply_linked_birthday,
+        shape_ok=young_left_relief_exchange_shape,
+    )
+
+
 def adjust_team_targeted_veteran_traits(players: list[dict[str, Any]], master: MasterData) -> None:
     """Apply the narrow late v1 adjustments without rerolling players or roster slots."""
     adjust_team_mid_right_slow_starter(
@@ -11795,6 +11840,19 @@ def adjust_team_targeted_veteran_traits(players: list[dict[str, Any]], master: M
         make_sub_rng=make_sub_rng, young_max_age=FICTIONAL_YOUNG_BREAKING_MAX_AGE,
     )
     mid_third_base_ranked_traits.adjust(players, make_sub_rng)
+
+
+def adjust_team_followup_veteran_traits(players: list[dict[str, Any]], master: MasterData) -> None:
+    from generator import team_veteran_double_play
+    from generator.team_veteran_right_starter_movement import adjust_team_veteran_right_starter_movement
+
+    adjust_team_veteran_right_starter_movement(
+        players, pitch_master=BREAKING_BY_NAME, pitch_movement=pitch_movement, make_sub_rng=make_sub_rng,
+    )
+    team_veteran_double_play.adjust(
+        players, master.abilities, make_sub_rng=make_sub_rng, ability_numeric_value=ability_numeric_value,
+        special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
+    )
 
 
 def _generate_team_once(
@@ -12100,7 +12158,9 @@ def _generate_team_once(
         adjust_team_pitcher_tenure_traits(domestic_players, team_seed)
         adjust_team_residual_pitcher_rank_tails(domestic_players)
         adjust_team_young_right_relief_routes(domestic_players, foreign_players, master, profile, team_seed, age_targets)
+        adjust_team_young_left_relief_concentration(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_targeted_veteran_traits(domestic_players, master)
+        adjust_team_followup_veteran_traits(domestic_players, master)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
