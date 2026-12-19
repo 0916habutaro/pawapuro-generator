@@ -11879,6 +11879,15 @@ def adjust_team_mid_left_reliever_sharp_break(players: list[dict[str, Any]], mas
     )
 
 
+def adjust_team_veteran_starter_ball_hold(players: list[dict[str, Any]], master: MasterData) -> None:
+    from generator import team_veteran_starter_ball_hold
+
+    team_veteran_starter_ball_hold.adjust(
+        players, master.abilities, make_sub_rng=make_sub_rng, ability_numeric_value=ability_numeric_value,
+        is_countable_special=is_countable_special,
+    )
+
+
 def _generate_team_once(
     team_seed: int, team_name: str, master: MasterData | None,
     profile: TeamProfile | None, roster_version: str, attempt: int,
@@ -12187,6 +12196,7 @@ def _generate_team_once(
         adjust_team_followup_veteran_traits(domestic_players, master)
         adjust_team_residual_deep_pitcher_bias(domestic_players, master, team_seed)
         adjust_team_mid_left_reliever_sharp_break(domestic_players, master)
+        adjust_team_veteran_starter_ball_hold(domestic_players, master)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
