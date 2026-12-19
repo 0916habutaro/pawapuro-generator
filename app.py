@@ -11738,6 +11738,49 @@ def generate_team(
                 raise
 
 
+def draw_team_third_year_left_starter_slot(
+    chosen, domestic_players, known_names, chosen_seeds, master, profile, team_seed,
+    left_remaining, pitchers_remaining, pitcher_classes,
+):
+    """Try an early, same-band native starter draw before committing the slot."""
+    from generator.young_left_starter_slots import left_starter_slot_options
+
+    options = left_starter_slot_options(
+        chosen, domestic_players, left_remaining, pitchers_remaining, team_tenure_routes,
+        age_band_of, lambda age, label: dict(pitcher_classes.get(age, ())).get(label, 0) > 0,
+        make_sub_rng(team_seed, "team_initial_third_year_left_gate_v1").random(),
+    )
+    if not options:
+        return None
+    ages = {age for age, _career in options}
+    career = options[0][1]
+    draw = make_sub_rng(team_seed, f"team_initial_third_year_left_native_v2:{chosen['seed']}")
+
+    def accept(info):
+        if info.get("stage") == "type":
+            return info["archetype"] == chosen["archetype"]
+        if info["age"] not in ages or info["player_class"] != chosen["player_class"]:
+            return False
+        if info.get("stage") == "early":
+            return info["roster_origin"] == "domestic"
+        return (info["nationality"] == "日本" and info["position"] == "先発"
+                and info["batting_throwing"].startswith("左投"))
+
+    # Don't force age, class, hand, or role. The tenure-floor pass must be
+    # able to regenerate these attributes from the same player seed.
+    for _ in range(2200):
+        seed = draw.randrange(SEED_MAX)
+        if seed == chosen["seed"] or seed in chosen_seeds:
+            continue
+        new = generate_player(
+            "投手", "架空球団用", master, seed=seed, used_names=set(known_names),
+            team_profile=profile, team_career=career, accept=accept,
+        )
+        if new is not None and new["name"] not in known_names:
+            return new
+    return None
+
+
 def _generate_team_once(
     team_seed: int, team_name: str, master: MasterData | None,
     profile: TeamProfile | None, roster_version: str, attempt: int,
@@ -11817,6 +11860,7 @@ def _generate_team_once(
     domestic_players: list[dict[str, Any]] = []
     lookahead: dict[str, Any] = {"cells": None}
     society_second_base_proposals = []
+    initial_third_year_left_starter_applied = False
 
     def class_demands() -> dict[tuple[str, str], int]:
         return {(role, label): count for role, values in class_remaining.items() for label, count in values.items()}
@@ -11949,6 +11993,16 @@ def _generate_team_once(
                 break
         if chosen is None:
             raise RuntimeError(f"球団の{slot.group}を生成できませんでした。")
+        if (roster_version == "v1" and slot.group == "先発"
+                and not initial_third_year_left_starter_applied):
+            replacement = draw_team_third_year_left_starter_slot(
+                chosen, domestic_players, used_names,
+                {p["seed"] for p in (*domestic_players, *foreign_players)},
+                master, profile, team_seed, left_remaining, pitchers_remaining, class_weights["投手"],
+            )
+            if replacement is not None:
+                chosen = replacement
+                initial_third_year_left_starter_applied = True
         if chosen_level:
             relaxed[chosen_level] += 1
         if roster_version == "v1" and slot.group == "二塁手":
