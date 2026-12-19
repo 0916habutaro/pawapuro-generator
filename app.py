@@ -11855,6 +11855,22 @@ def adjust_team_followup_veteran_traits(players: list[dict[str, Any]], master: M
     )
 
 
+def adjust_team_residual_deep_pitcher_bias(players: list[dict[str, Any]], master: MasterData, team_seed: int) -> None:
+    from generator import team_mid_right_starter_slump, team_veteran_right_reliever_nobi, team_young_left_relief_career
+
+    team_young_left_relief_career.adjust(
+        players, team_seed, make_sub_rng=make_sub_rng, routes_for=team_tenure_routes,
+        roster_context=domestic_roster_context, link_birthday=apply_linked_birthday,
+    )
+    team_mid_right_starter_slump.adjust(
+        players, master.abilities, make_sub_rng=make_sub_rng, special_count_bounds=special_count_bounds,
+        is_countable_special=is_countable_special, ability_numeric_value=ability_numeric_value,
+    )
+    team_veteran_right_reliever_nobi.adjust(
+        players, make_sub_rng=make_sub_rng, ability_numeric_value=ability_numeric_value,
+    )
+
+
 def _generate_team_once(
     team_seed: int, team_name: str, master: MasterData | None,
     profile: TeamProfile | None, roster_version: str, attempt: int,
@@ -12161,6 +12177,7 @@ def _generate_team_once(
         adjust_team_young_left_relief_concentration(domestic_players, foreign_players, master, profile, team_seed)
         adjust_team_targeted_veteran_traits(domestic_players, master)
         adjust_team_followup_veteran_traits(domestic_players, master)
+        adjust_team_residual_deep_pitcher_bias(domestic_players, master, team_seed)
 
     foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
