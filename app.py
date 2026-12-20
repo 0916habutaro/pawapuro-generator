@@ -29,6 +29,7 @@ from generator import tenure_floor, shortstop_tenure, catcher_tenure, corner_ten
 from generator.foreign_names import generate_foreign_profile, name_group_display_nationalities, nation_name_orders
 from generator.mid_right_slow_starter import adjust_team_mid_right_slow_starter
 from generator.team_mid_right_starter_recovery import adjust as adjust_mid_right_starter_recovery
+from generator.team_veteran_outfielder_fielding import adjust as adjust_veteran_outfielder_fielding
 from generator.rating import player_rating, ranked_points
 from generator.team_mid_left_starter_movement import adjust_team_mid_left_starter_movement
 from generator.team import (
@@ -12200,6 +12201,9 @@ def _generate_team_once(
         adjust_team_veteran_starter_ball_hold(domestic_players, master)
         adjust_mid_right_starter_recovery(
             domestic_players, make_sub_rng=make_sub_rng, ability_numeric_value=ability_numeric_value,
+        )
+        adjust_veteran_outfielder_fielding(
+            domestic_players, make_sub_rng=make_sub_rng, ability_numeric_value=ability_numeric_value, ability=ability,
         )
 
     foreign_counts = team_composition_counts(foreign_players)
