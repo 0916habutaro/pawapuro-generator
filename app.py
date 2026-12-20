@@ -33,6 +33,7 @@ from generator.team_mid_right_starter_recovery import adjust as adjust_mid_right
 from generator.team_veteran_outfielder_fielding import adjust as adjust_veteran_outfielder_fielding
 from generator.rating import player_rating, ranked_points
 from generator.team_low_pitch_command_fit import adjust as adjust_team_low_pitch_command_fit
+from generator.team_average_hitter_contact_fit import adjust as adjust_team_average_hitter_contact_fit
 from generator.team_mid_left_starter_movement import adjust_team_mid_left_starter_movement
 from generator.team import (
     CLASS_TARGET_NAMESPACE,
@@ -11811,6 +11812,12 @@ def generate_team(
                         result["players"], ability_master.abilities,
                         ability_numeric_value=ability_numeric_value, primary_total_movement=primary_total_movement,
                         is_special_allowed_for_player=is_special_allowed_for_player, aptitude_keys=PITCHER_APTITUDE_KEYS,
+                    )
+                    adjust_team_average_hitter_contact_fit(
+                        result["players"], ability_master.abilities, make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, special_count_bounds=special_count_bounds,
+                        is_countable_special=is_countable_special, is_special_allowed_for_player=is_special_allowed_for_player,
+                        special_rivals=fictional_special_rivals, conflicts=FICTIONAL_SPECIAL_CONFLICTS,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
