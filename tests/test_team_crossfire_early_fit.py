@@ -69,3 +69,26 @@ def test_roster_tenure_rebuild_has_no_side_effect(monkeypatch):
 def test_positive_weight_is_mixed_with_original(w,roll,expected):
     from types import SimpleNamespace
     assert fit.use_weighted_draw(123,w,lambda *_:SimpleNamespace(random=lambda:roll)) is expected
+
+
+@pytest.mark.parametrize(("speed", "years", "has_provenance", "extra_count", "same_seed", "expected_drop"), [
+    (146,11,True,2,True,True), (147,11,True,2,True,False), (146,10,True,2,True,False),
+    (146,11,False,2,True,False), (146,11,True,1,True,False), (146,11,True,2,False,False),
+])
+def test_only_veteran_slow_blue_profile_gain_is_skipped(speed, years, has_provenance, extra_count, same_seed, expected_drop):
+    extras = ["牽制○", "奪三振"][:extra_count]
+    p = starter(speed, years, specials=[fit.NAME, *extras])
+    if has_provenance:
+        p[fit.LATE_GAIN] = (123 if same_seed else 124, years)
+    app.finalize_team_crossfire_draw([p], app.load_master_data())
+    assert p["special_abilities"] == (extras if expected_drop else [fit.NAME, *extras])
+    assert fit.LATE_GAIN not in p
+    assert p["uniform_number"] == "18"
+
+
+def test_late_provenance_follows_tenure_rebuild():
+    p = {fit.LATE_GAIN: (123, 11)}
+    fit.copy_proposal(p, {fit.LATE_GAIN: (123, 12)})
+    assert p == {fit.LATE_GAIN: (123, 12)}
+    fit.copy_proposal(p, {})
+    assert not p

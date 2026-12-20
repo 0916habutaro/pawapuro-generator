@@ -2,6 +2,8 @@
 NAME = "クロスファイヤー"
 DRAFT = "_team_crossfire_initial"
 PROPOSAL = "_team_crossfire_proposal"
+LATE_GAIN = "_team_crossfire_blue_profile_gain"
+PRIVATE_KEYS = {PROPOSAL, LATE_GAIN}
 
 
 def weight(years, speed):
@@ -27,9 +29,10 @@ def eligible(player):
 
 def copy_proposal(player, rebuilt):
     """Carry only the rebuilt draw; hidden metadata must not affect roster acceptance."""
-    player.pop(PROPOSAL, None)
-    if PROPOSAL in rebuilt:
-        player[PROPOSAL] = rebuilt[PROPOSAL]
+    for key in PRIVATE_KEYS:
+        player.pop(key, None)
+        if key in rebuilt:
+            player[key] = rebuilt[key]
 
 BOOST_DRAW_NAMESPACE = "team_crossfire_initial_weight_v1"
 BOOST_DRAW_SHARE = 0.40
@@ -40,3 +43,15 @@ def use_weighted_draw(seed, multiplier, make_sub_rng):
     return multiplier < 1.0 or (
         multiplier > 1.0 and make_sub_rng(seed, BOOST_DRAW_NAMESPACE).random() < BOOST_DRAW_SHARE
     )
+
+
+LATE_GAIN_NAMESPACE = "team_crossfire_veteran_blue_profile_v1"
+LATE_GAIN_SKIP_SHARE = 0.75
+
+
+def veteran_slow(player, speed):
+    return eligible(player) and player["npb_years"] >= 11 and speed is not None and speed < 147
+
+
+def skip_late_gain(seed, make_sub_rng):
+    return make_sub_rng(seed, LATE_GAIN_NAMESPACE).random() < LATE_GAIN_SKIP_SHARE
