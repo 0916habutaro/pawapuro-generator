@@ -32,6 +32,7 @@ from generator.mid_right_slow_starter import adjust_team_mid_right_slow_starter
 from generator.team_mid_right_starter_recovery import adjust as adjust_mid_right_starter_recovery
 from generator.team_veteran_outfielder_fielding import adjust as adjust_veteran_outfielder_fielding
 from generator.rating import player_rating, ranked_points
+from generator.team_low_pitch_command_fit import adjust as adjust_team_low_pitch_command_fit
 from generator.team_mid_left_starter_movement import adjust_team_mid_left_starter_movement
 from generator.team import (
     CLASS_TARGET_NAMESPACE,
@@ -11804,7 +11805,13 @@ def generate_team(
             try:
                 result = _generate_team_once(team_seed, team_name, master, profile, roster_version, attempt)
                 if roster_version == "v1":
-                    finalize_team_sharp_draw(result["players"], master or load_master_data())
+                    ability_master = master or load_master_data()
+                    finalize_team_sharp_draw(result["players"], ability_master)
+                    adjust_team_low_pitch_command_fit(
+                        result["players"], ability_master.abilities,
+                        ability_numeric_value=ability_numeric_value, primary_total_movement=primary_total_movement,
+                        is_special_allowed_for_player=is_special_allowed_for_player, aptitude_keys=PITCHER_APTITUDE_KEYS,
+                    )
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
