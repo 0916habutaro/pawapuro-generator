@@ -67,6 +67,7 @@ from generator.team_laser_beam_arm_fit import adjust as adjust_team_laser_beam_a
 from generator.team_wide_angle_power_fit import adjust as adjust_team_wide_angle_power_fit
 from generator.team_pull_hitter_tenure_fit import adjust as adjust_team_pull_hitter_tenure_fit
 from generator.team_power_hitter_power_fit import adjust as adjust_team_power_hitter_power_fit
+from generator import team_crossfire_early_fit as crossfire_fit
 
 APP_VERSION = "1.0.0"
 APP_NAME = "パワプロ風 架空選手生成"
@@ -2815,7 +2816,7 @@ def special_player_score(role: str, abilities: dict[str, Any] | None) -> float:
     return sum(numeric_values) / max(1, len(numeric_values))
 
 
-def generate_specials(rng: random.Random, master: MasterData, role: str, player_type: str, position: str | None = None, age: int | None = None, abilities: dict[str, Any] | None = None, breaking_balls: list[dict[str, Any]] | None = None, category: str | None = None, player_class: str | None = None, archetype: str | None = None, position_style: str | None = None, development_stage: str | None = None, acquisition_role: str | None = None, weakness_profile: str | None = None, sub_positions: Any = None, pitcher_aptitudes: dict[str, Any] | None = None, apply_age_tail: bool = True, apply_age_profile: bool = True, pro_years: int | None = None, apply_pro_year_profile: bool = True) -> list[str]:
+def generate_specials(rng: random.Random, master: MasterData, role: str, player_type: str, position: str | None = None, age: int | None = None, abilities: dict[str, Any] | None = None, breaking_balls: list[dict[str, Any]] | None = None, category: str | None = None, player_class: str | None = None, archetype: str | None = None, position_style: str | None = None, development_stage: str | None = None, acquisition_role: str | None = None, weakness_profile: str | None = None, sub_positions: Any = None, pitcher_aptitudes: dict[str, Any] | None = None, apply_age_tail: bool = True, apply_age_profile: bool = True, pro_years: int | None = None, apply_pro_year_profile: bool = True, *, crossfire_weight: float = 1.0) -> list[str]:
     selected, selected_names, used_groups = [], set(), set()
     conflicts = {
         "積極打法": "慎重打法", "慎重打法": "積極打法",
@@ -2847,6 +2848,8 @@ def generate_specials(rng: random.Random, master: MasterData, role: str, player_
         if name == "牽制○" and role == "投手" and category == "架空球団用" and apply_pro_year_profile:
             pickoff_base_chance = chance
             pickoff_adjusted_chance = adjust_special_chance(row, int(row.get("weight", 0) or 0), role, player_type, position, age, abilities, breaking_balls, category, player_class, archetype, position_style, development_stage, acquisition_role, weakness_profile, sub_positions, pitcher_aptitudes, apply_age_profile, pro_years, True)
+        if name == crossfire_fit.NAME and crossfire_weight != 1.0:
+            chance = min(100.0, chance * crossfire_weight)
         chance_by_name[name] = chance
         row_by_name[name] = row
         if name in selected_names:
@@ -9098,6 +9101,34 @@ def finalize_team_sharp_draw(players: list[dict[str, Any]], master: MasterData) 
             player["special_abilities"] = [item for item in current if item != name]
 
 
+def finalize_team_crossfire_draw(players: list[dict[str, Any]], master: MasterData) -> None:
+    """Apply only the first-draw result, after selection and jersey assignment."""
+    name = crossfire_fit.NAME
+    group_of = {str(row["name"]): str(row.get("group", "")) for row in master.abilities}
+    allowed = name in role_allowed_specials(master, "投手")
+    for player in players:
+        proposal = player.pop(crossfire_fit.PROPOSAL, None)
+        if proposal is None or not allowed or not crossfire_fit.eligible(player) or team_pitcher_role(player) != "先発":
+            continue
+        seed, years, weight, before, after = proposal
+        if seed != player["seed"] or years != player["npb_years"] or before == after:
+            continue
+        final_weight = crossfire_fit.weight(years, pitcher_speed_value(player["abilities"]))
+        if (weight > 1 and final_weight <= 1) or (weight < 1 and final_weight >= 1):
+            continue
+        current = player["special_abilities"]
+        if before != (name in current):
+            continue
+        count = sum(is_countable_special(n) for n in current)
+        low, high = special_count_bounds("架空球団用", player.get("player_class"))
+        if after and count < high and not fictional_special_rivals(current, name, group_of, FICTIONAL_SPECIAL_CONFLICTS):
+            aptitudes = {key: player.get(key, "-") for key in PITCHER_APTITUDE_KEYS}
+            if is_special_allowed_for_player(name, "投手", "先発", [], aptitudes):
+                player["special_abilities"] = [*current, name]
+        elif not after and count > low:
+            player["special_abilities"] = [n for n in current if n != name]
+
+
 def apply_fictional_pitcher_balance(player: dict[str, Any], seed: int, master: MasterData) -> dict[str, Any]:
     """架空球団の日本人投手を、実在12球団の日本人投手の傾向に合わせて部分的に直す。"""
     rng = make_sub_rng(seed, FICTIONAL_PITCHER_BALANCE_NAMESPACE)
@@ -9195,6 +9226,17 @@ def apply_fictional_pitcher_balance(player: dict[str, Any], seed: int, master: M
             alternative = _fictional_adjust_specials(
                 clone_rng(rng), *special_args, FICTIONAL_NOT_REAL_SPECIALS["投手"], primary_breaking_peak=peak,
             )
+    crossfire_initial = player.pop(crossfire_fit.DRAFT, None)
+    crossfire_alternative = None
+    if crossfire_initial is not None and crossfire_fit.eligible(player):
+        old_specials = special_args[3]
+        wanted = crossfire_initial[2]
+        alternate_specials = [*old_specials, crossfire_fit.NAME] if wanted else [
+            n for n in old_specials if n != crossfire_fit.NAME
+        ]
+        crossfire_alternative = fictional_adjust_specials(
+            clone_rng(rng), *special_args[:3], alternate_specials, *special_args[4:],
+        )
     original = fictional_adjust_specials(rng, *special_args)
 
     def finish_specials(selected):
@@ -9209,6 +9251,13 @@ def apply_fictional_pitcher_balance(player: dict[str, Any], seed: int, master: M
         after = "キレ○" in finish_specials(alternative)
         if before != after:
             player[_TEAM_SHARP_PROPOSAL] = (seed, position, before, after)
+    if crossfire_alternative is not None:
+        name = crossfire_fit.NAME
+        before = name in player["special_abilities"]
+        after = name in finish_specials(crossfire_alternative)
+        years, weight, wanted = crossfire_initial
+        if before != after and after == wanted:
+            player[crossfire_fit.PROPOSAL] = (seed, years, weight, before, after)
 
     def link_shift(group: str) -> int:
         if group == "ノビ":
@@ -10085,6 +10134,8 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
         target_abilities: dict[str, Any],
         target_breaking_balls: list[dict[str, Any]],
         target_sub_positions: list[dict[str, str]],
+        *,
+        crossfire_weight: float = 1.0,
     ) -> list[str]:
         special_args = (
             master, role, player_type, position, age, target_abilities, target_breaking_balls, model_category,
@@ -10099,7 +10150,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
                 apply_age_tail=apply_age_special_tail,
                 apply_age_profile=apply_individual_age_profile,
                 pro_years=career_history.get("pro_years"),
-                apply_pro_year_profile=apply_pro_year_profile,
+                apply_pro_year_profile=apply_pro_year_profile, crossfire_weight=crossfire_weight,
             )
             generate_specials(
                 target_rng, *special_args, apply_age_tail=False, apply_age_profile=False,
@@ -10111,10 +10162,23 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
             apply_age_tail=apply_age_special_tail,
             apply_age_profile=apply_individual_age_profile,
             pro_years=career_history.get("pro_years"),
-            apply_pro_year_profile=apply_pro_year_profile,
+            apply_pro_year_profile=apply_pro_year_profile, crossfire_weight=crossfire_weight,
         )
 
+    crossfire_initial = None
     physique_special_rng = clone_rng(rng)
+    if (_team_sharp_draw_enabled.get() and role == "投手" and category == "架空球団用"
+            and position == "先発" and batting_throwing.startswith("左投")
+            and nationality == "日本" and roster_context.get("roster_origin") == "domestic"
+            and primary_pitcher_role(pitcher_aptitudes) == "先発"):
+        speed = pitcher_speed_value(abilities)
+        years = roster_context.get("npb_years")
+        weight = crossfire_fit.weight(years, speed)
+        if crossfire_fit.use_weighted_draw(seed, weight, make_sub_rng):
+            alternate_initial = generate_player_specials(
+                clone_rng(physique_special_rng), abilities, breaking_balls, sub_positions, crossfire_weight=weight,
+            )
+            crossfire_initial = (years, weight, crossfire_fit.NAME in alternate_initial)
     special_abilities = generate_player_specials(physique_special_rng, abilities, breaking_balls, sub_positions)
     generate_player_specials(rng, baseline_abilities, baseline_breaking_balls, baseline_sub_positions)
     birth_month, birth_day = generate_birthday(rng)
@@ -10162,6 +10226,10 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
         **({"_baseline_abilities": baseline_abilities} if include_physique_baseline else {}),
         **pitcher_aptitudes,
     }
+    if (crossfire_initial is not None
+            and crossfire_initial[2] == (crossfire_initial[1] > 1.0)
+            and crossfire_initial[2] != (crossfire_fit.NAME in special_abilities)):
+        player[crossfire_fit.DRAFT] = crossfire_initial
     # 球団生成では年数の調整で入団年齢が変わるので、generate_team の最後に合わせる
     if not (team_profile is not None and category == "架空球団用"):
         apply_linked_birthday(player)
@@ -10721,11 +10789,12 @@ def adjust_team_tenure_minimums(
                 team_profile=profile, team_career=career,
             )
             if (rebuilt is None or (rebuilt["npb_years"], rebuilt["entry_route"]) != career
-                    or any(player.get(k) != value for k, value in rebuilt.items() if k not in keys)):
+                    or any(player.get(k) != value for k, value in rebuilt.items() if k not in keys and k != crossfire_fit.PROPOSAL)):
                 if index not in optional:
                     raise tenure_floor.TenureMinimumError("編成を維持したまま年数を再計算できません。")
             else:
                 player.update({key: rebuilt[key] for key in keys})
+                crossfire_fit.copy_proposal(player, rebuilt)
         used.add(str(player["name"]))
     if tenure_floor.tenure_shortfall(domestic_players):
         raise tenure_floor.TenureMinimumError("年数別の最低人数を満たしません。")
@@ -10764,10 +10833,11 @@ def adjust_team_tenure_caps(
             # 後の調整で選び直した選手は、同じseedでは年齢・選手格が合わない
             rebuilt = None
         if (rebuilt is None or (rebuilt["npb_years"], rebuilt["entry_route"]) != (year, route)
-                or any(player.get(k) != value for k, value in rebuilt.items() if k not in keys)):
+                or any(player.get(k) != value for k, value in rebuilt.items() if k not in keys and k != crossfire_fit.PROPOSAL)):
             excluded.add(index)
             continue
         player.update({key: rebuilt[key] for key in keys})
+        crossfire_fit.copy_proposal(player, rebuilt)
         adjust_team_mid_outfield_first_pitch([player], master)
         adjust_team_second_year_college_arm([player])
         _apply_native_pitcher_slot_adjustments([player])
@@ -11819,6 +11889,7 @@ def generate_team(
                         ability_numeric_value=ability_numeric_value, primary_total_movement=primary_total_movement,
                         is_special_allowed_for_player=is_special_allowed_for_player, aptitude_keys=PITCHER_APTITUDE_KEYS,
                     )
+                    finalize_team_crossfire_draw(result["players"], ability_master)
                     adjust_team_stealing_fit(result["players"], ability_numeric_value=ability_numeric_value)
                     soften_low_speed_stealing_e(result["players"], ability_numeric_value=ability_numeric_value,
                                                make_sub_rng=make_sub_rng)
