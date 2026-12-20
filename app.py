@@ -65,6 +65,7 @@ from generator.team_stealing_fit import adjust as adjust_team_stealing_fit
 from generator.team_stealing_fit import soften_low_speed_stealing_e
 from generator.team_laser_beam_arm_fit import adjust as adjust_team_laser_beam_arm_fit
 from generator.team_wide_angle_power_fit import adjust as adjust_team_wide_angle_power_fit
+from generator.team_pull_hitter_tenure_fit import adjust as adjust_team_pull_hitter_tenure_fit
 
 APP_VERSION = "1.0.0"
 APP_NAME = "パワプロ風 架空選手生成"
@@ -11831,6 +11832,12 @@ def generate_team(
                         result["players"], ability_numeric_value=ability_numeric_value,
                         special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
                         make_sub_rng=make_sub_rng,
+                    )
+                    adjust_team_pull_hitter_tenure_fit(
+                        result["players"], ability_master.abilities, team_seed=team_seed, make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, special_count_bounds=special_count_bounds,
+                        is_countable_special=is_countable_special, is_special_allowed_for_player=is_special_allowed_for_player,
+                        special_rivals=fictional_special_rivals, conflicts=FICTIONAL_SPECIAL_CONFLICTS,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
