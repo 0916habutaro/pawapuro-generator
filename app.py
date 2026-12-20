@@ -9108,6 +9108,14 @@ def finalize_team_crossfire_draw(players: list[dict[str, Any]], master: MasterDa
     allowed = name in role_allowed_specials(master, "投手")
     for player in players:
         proposal = player.pop(crossfire_fit.PROPOSAL, None)
+        late_gain = player.pop(crossfire_fit.LATE_GAIN, None)
+        if (late_gain is not None and crossfire_fit.veteran_slow(player, pitcher_speed_value(player["abilities"]))
+                and team_pitcher_role(player) == "先発" and late_gain == (player["seed"], player["npb_years"])):
+            current = player["special_abilities"]
+            low, _ = special_count_bounds("架空球団用", player.get("player_class"))
+            if name in current and sum(is_countable_special(n) for n in current) > low:
+                player["special_abilities"] = [n for n in current if n != name]
+                continue
         if proposal is None or not allowed or not crossfire_fit.eligible(player) or team_pitcher_role(player) != "先発":
             continue
         seed, years, weight, before, after = proposal
@@ -9239,13 +9247,20 @@ def apply_fictional_pitcher_balance(player: dict[str, Any], seed: int, master: M
         )
     original = fictional_adjust_specials(rng, *special_args)
 
-    def finish_specials(selected):
+    def finish_specials(selected, *, track_late_gain=False):
         selected = fictional_age_adjust_specials(seed, master, player, selected, abilities, linked_values, is_allowed)
+        name = crossfire_fit.NAME
+        before_profile = name in selected
         selected = fictional_special_profile_adjust(seed, master, player, selected, is_allowed)
+        if (track_late_gain and not before_profile and name not in special_args[3] and name in selected
+                and crossfire_fit.skip_late_gain(seed, make_sub_rng)):
+            player[crossfire_fit.LATE_GAIN] = (seed, player["npb_years"])
         selected = fictional_green_profile_adjust(seed, master, player, selected, is_allowed)
         return fictional_ability_special_link(seed, master, player, selected, is_allowed, abilities)
 
-    player["special_abilities"] = finish_specials(original)
+    player["special_abilities"] = finish_specials(
+        original, track_late_gain=_team_sharp_draw_enabled.get() and crossfire_fit.veteran_slow(player, speed),
+    )
     if alternative is not None and ("キレ○" in original) != ("キレ○" in alternative):
         before = "キレ○" in player["special_abilities"]
         after = "キレ○" in finish_specials(alternative)
@@ -10789,7 +10804,7 @@ def adjust_team_tenure_minimums(
                 team_profile=profile, team_career=career,
             )
             if (rebuilt is None or (rebuilt["npb_years"], rebuilt["entry_route"]) != career
-                    or any(player.get(k) != value for k, value in rebuilt.items() if k not in keys and k != crossfire_fit.PROPOSAL)):
+                    or any(player.get(k) != value for k, value in rebuilt.items() if k not in keys and k not in crossfire_fit.PRIVATE_KEYS)):
                 if index not in optional:
                     raise tenure_floor.TenureMinimumError("編成を維持したまま年数を再計算できません。")
             else:
@@ -10833,7 +10848,7 @@ def adjust_team_tenure_caps(
             # 後の調整で選び直した選手は、同じseedでは年齢・選手格が合わない
             rebuilt = None
         if (rebuilt is None or (rebuilt["npb_years"], rebuilt["entry_route"]) != (year, route)
-                or any(player.get(k) != value for k, value in rebuilt.items() if k not in keys and k != crossfire_fit.PROPOSAL)):
+                or any(player.get(k) != value for k, value in rebuilt.items() if k not in keys and k not in crossfire_fit.PRIVATE_KEYS)):
             excluded.add(index)
             continue
         player.update({key: rebuilt[key] for key in keys})
