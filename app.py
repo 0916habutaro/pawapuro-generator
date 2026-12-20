@@ -63,6 +63,7 @@ from generator.team import (
 )
 from generator.team_stealing_fit import adjust as adjust_team_stealing_fit
 from generator.team_stealing_fit import soften_low_speed_stealing_e
+from generator.team_laser_beam_arm_fit import adjust as adjust_team_laser_beam_arm_fit
 
 APP_VERSION = "1.0.0"
 APP_NAME = "パワプロ風 架空選手生成"
@@ -11824,6 +11825,7 @@ def generate_team(
                         is_countable_special=is_countable_special, is_special_allowed_for_player=is_special_allowed_for_player,
                         special_rivals=fictional_special_rivals, conflicts=FICTIONAL_SPECIAL_CONFLICTS,
                     )
+                    adjust_team_laser_beam_arm_fit(result["players"], ability_numeric_value=ability_numeric_value)
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
