@@ -12,6 +12,7 @@ import math
 import time
 import unicodedata
 from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache, partial
 from html import escape
 from dataclasses import dataclass
@@ -7588,6 +7589,15 @@ FICTIONAL_SPECIAL_FILLERS = {
 }
 
 
+def sharp_breaking_ball_link_rate(rate: float, peak: int) -> float:
+    """Keep the control link, but favor an effective primary breaking ball."""
+    if peak <= 3:
+        return rate * 0.25
+    if peak == 4:
+        return rate
+    return min(0.70, rate * 1.15 + 0.26)
+
+
 def fictional_adjust_specials(rng: random.Random, master: MasterData, role: str, player_class: str, specials: list[str], values: dict[str, float], is_allowed: Any, hand: str = "右", *, legacy_values: dict[str, float] | None = None) -> list[str]:
     """実在にない特能を外し、能力と連動する特能を付け直し、出現率を実在に寄せる（投手・野手共通）。
 
@@ -7615,13 +7625,16 @@ def fictional_adjust_specials(rng: random.Random, master: MasterData, role: str,
     return result
 
 
-def _fictional_adjust_specials(rng: random.Random, master: MasterData, role: str, player_class: str, specials: list[str], values: dict[str, float], is_allowed: Any, hand: str | None, not_real: set[str]) -> list[str]:
+def _fictional_adjust_specials(rng: random.Random, master: MasterData, role: str, player_class: str, specials: list[str], values: dict[str, float], is_allowed: Any, hand: str | None, not_real: set[str], *, primary_breaking_peak: int | None = None) -> list[str]:
     allowed_names = role_allowed_specials(master, role)
     group_of = {str(row["name"]): str(row.get("group", "")) for row in master.abilities}
     selected = [name for name in specials if name not in not_real]
     check = lambda name: name in allowed_names and is_allowed(name)
     for name, key, limits, rates in FICTIONAL_LINKED_SPECIALS[role]:
-        present = rng.random() < fictional_band_rate(values.get(key, 0), limits, fictional_linked_rates(role, name, rates, hand))
+        rate = fictional_band_rate(values.get(key, 0), limits, fictional_linked_rates(role, name, rates, hand))
+        if role == "投手" and name == "キレ○" and primary_breaking_peak is not None:
+            rate = sharp_breaking_ball_link_rate(rate, primary_breaking_peak)
+        present = rng.random() < rate
         fictional_set_special(selected, name, present, group_of, True, check)
     for name, current, target in FICTIONAL_SPECIAL_RATE_TARGETS[role]:
         if name in selected:
@@ -9042,6 +9055,41 @@ def fictional_pitcher_speed_shape(speed: float, hand_key: tuple[str, str], seed:
     return map_speed_by_quantiles(x, table[key]["from"], table[key]["to"])
 
 
+# 比較抽選は球団生成の中だけ。査定を参照する背番号・枠決めには従来の特能を渡す。
+_team_sharp_draw_enabled: ContextVar[bool] = ContextVar("_team_sharp_draw_enabled", default=False)
+_TEAM_SHARP_PROPOSAL = "_team_sharp_proposal"
+
+
+def finalize_team_sharp_draw(players: list[dict[str, Any]], master: MasterData) -> None:
+    """Apply only the early キレ○ result to the already finalized roster."""
+    name = "キレ○"
+    group_of = {str(row["name"]): str(row.get("group", "")) for row in master.abilities}
+    if name not in role_allowed_specials(master, "投手"):
+        return
+    for player in players:
+        proposal = player.pop(_TEAM_SHARP_PROPOSAL, None)
+        if proposal is None or not tenure_floor.is_counted(player) or player["role"] != "投手":
+            continue
+        seed, position, before, after = proposal
+        if player["seed"] != seed or player["position"] != position:
+            continue
+        current = player["special_abilities"]
+        if (name in current) != before or before == after:
+            continue
+        peak = max(map(pitch_movement, primary_breaking_balls(player["breaking_balls"])), default=0)
+        count = sum(is_countable_special(item) for item in current)
+        low, high = special_count_bounds("架空球団用", player.get("player_class"))
+        if after and peak >= 5 and count < high and "キレ×" not in current and player.get("weakness_profile") not in {"球種不足", "変化量不足"}:
+            selected = current.copy()
+            aptitudes = {key: player.get(key, "-") for key in PITCHER_APTITUDE_KEYS}
+            fictional_set_special(selected, name, True, group_of, False,
+                                  lambda n: is_special_allowed_for_player(n, "投手", position, [], aptitudes))
+            if selected != current:
+                player["special_abilities"] = selected
+        elif not after and peak <= 3 and count > low:
+            player["special_abilities"] = [item for item in current if item != name]
+
+
 def apply_fictional_pitcher_balance(player: dict[str, Any], seed: int, master: MasterData) -> dict[str, Any]:
     """架空球団の日本人投手を、実在12球団の日本人投手の傾向に合わせて部分的に直す。"""
     rng = make_sub_rng(seed, FICTIONAL_PITCHER_BALANCE_NAMESPACE)
@@ -9127,16 +9175,32 @@ def apply_fictional_pitcher_balance(player: dict[str, Any], seed: int, master: M
         )
     player["breaking_balls"] = fictional_young_breaking_balls(player["breaking_balls"], age)
     is_allowed = lambda name: is_special_allowed_for_player(name, "投手", position, [], pitcher_aptitudes)  # noqa: E731
-    player["special_abilities"] = fictional_adjust_specials(
-        rng, master, "投手", str(player.get("player_class", "")), list(player.get("special_abilities", [])),
-        {"球速": speed, "コントロール": control}, is_allowed, fictional_linked_hand("投手", batting_throwing, position),
+    linked_values = {"球速": speed, "コントロール": control}
+    special_args = (
+        master, "投手", str(player.get("player_class", "")), list(player.get("special_abilities", [])),
+        linked_values, is_allowed, fictional_linked_hand("投手", batting_throwing, position),
     )
-    player["special_abilities"] = fictional_age_adjust_specials(
-        seed, master, player, player["special_abilities"], abilities, {"球速": speed, "コントロール": control}, is_allowed,
-    )
-    player["special_abilities"] = fictional_special_profile_adjust(seed, master, player, player["special_abilities"], is_allowed)
-    player["special_abilities"] = fictional_green_profile_adjust(seed, master, player, player["special_abilities"], is_allowed)
-    player["special_abilities"] = fictional_ability_special_link(seed, master, player, player["special_abilities"], is_allowed, abilities)
+    alternative = None
+    if _team_sharp_draw_enabled.get() and tenure_floor.is_counted(player):
+        peak = max(map(pitch_movement, primary_breaking_balls(player["breaking_balls"])), default=0)
+        if peak != 4:
+            alternative = _fictional_adjust_specials(
+                clone_rng(rng), *special_args, FICTIONAL_NOT_REAL_SPECIALS["投手"], primary_breaking_peak=peak,
+            )
+    original = fictional_adjust_specials(rng, *special_args)
+
+    def finish_specials(selected):
+        selected = fictional_age_adjust_specials(seed, master, player, selected, abilities, linked_values, is_allowed)
+        selected = fictional_special_profile_adjust(seed, master, player, selected, is_allowed)
+        selected = fictional_green_profile_adjust(seed, master, player, selected, is_allowed)
+        return fictional_ability_special_link(seed, master, player, selected, is_allowed, abilities)
+
+    player["special_abilities"] = finish_specials(original)
+    if alternative is not None and ("キレ○" in original) != ("キレ○" in alternative):
+        before = "キレ○" in player["special_abilities"]
+        after = "キレ○" in finish_specials(alternative)
+        if before != after:
+            player[_TEAM_SHARP_PROPOSAL] = (seed, position, before, after)
 
     def link_shift(group: str) -> int:
         if group == "ノビ":
@@ -11734,12 +11798,19 @@ def generate_team(
 ) -> dict[str, Any]:
     """最低人数を満たす支配下ロスターを生成する。外国人・編成目標は再抽選しない。"""
     team_seed = int(team_seed) if team_seed is not None else random.SystemRandom().randrange(SEED_MAX)
-    for attempt in range(8):
-        try:
-            return _generate_team_once(team_seed, team_name, master, profile, roster_version, attempt)
-        except tenure_floor.TenureMinimumError:
-            if attempt == 7:
-                raise
+    token = _team_sharp_draw_enabled.set(roster_version == "v1")
+    try:
+        for attempt in range(8):
+            try:
+                result = _generate_team_once(team_seed, team_name, master, profile, roster_version, attempt)
+                if roster_version == "v1":
+                    finalize_team_sharp_draw(result["players"], master or load_master_data())
+                return result
+            except tenure_floor.TenureMinimumError:
+                if attempt == 7:
+                    raise
+    finally:
+        _team_sharp_draw_enabled.reset(token)
 
 
 def draw_team_third_year_left_starter_slot(
