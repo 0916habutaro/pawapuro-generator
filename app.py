@@ -65,6 +65,7 @@ from generator.team_stealing_fit import adjust as adjust_team_stealing_fit
 from generator.team_stealing_fit import soften_low_speed_stealing_e
 from generator.team_laser_beam_arm_fit import adjust as adjust_team_laser_beam_arm_fit
 from generator.team_wide_angle_power_fit import adjust as adjust_team_wide_angle_power_fit
+from generator.team_disruption_speed_fit import adjust as adjust_team_disruption_speed_fit
 from generator.team_pull_hitter_tenure_fit import adjust as adjust_team_pull_hitter_tenure_fit
 from generator.team_power_hitter_power_fit import adjust as adjust_team_power_hitter_power_fit
 from generator import team_crossfire_early_fit as crossfire_fit
@@ -11931,6 +11932,11 @@ def generate_team(
                         ability_numeric_value=ability_numeric_value, special_count_bounds=special_count_bounds,
                         is_countable_special=is_countable_special, is_special_allowed_for_player=is_special_allowed_for_player,
                         special_rivals=fictional_special_rivals, conflicts=FICTIONAL_SPECIAL_CONFLICTS,
+                    )
+                    adjust_team_disruption_speed_fit(
+                        result["players"], ability_numeric_value=ability_numeric_value,
+                        special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
+                        make_sub_rng=make_sub_rng,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
