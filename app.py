@@ -71,6 +71,7 @@ from generator.team_line_drive_power_fit import adjust as adjust_team_line_drive
 from generator import team_veteran_catcher_fielding_fit as veteran_catcher_fielding_fit
 from generator import team_low_speed_baserunning_fit as low_speed_baserunning_fit
 from generator.team_pitcher_role_balance_fit import adjust as adjust_team_pitcher_role_balance_fit
+from generator.team_underhand_form_fit import adjust as adjust_team_underhand_form_fit
 from generator.team_pull_hitter_tenure_fit import adjust as adjust_team_pull_hitter_tenure_fit
 from generator.team_power_hitter_power_fit import adjust as adjust_team_power_hitter_power_fit
 from generator import team_crossfire_early_fit as crossfire_fit
@@ -11997,6 +11998,11 @@ def generate_team(
                         primary_breaking_balls=primary_breaking_balls, pitch_movement=pitch_movement,
                         breaking_by_name=BREAKING_BY_NAME, third_options=team_pitcher_role_third_options,
                         make_breaking_ball=make_breaking_ball,
+                    )
+                    adjust_team_underhand_form_fit(
+                        result["players"], ability_numeric_value=ability_numeric_value,
+                        team_pitcher_role=team_pitcher_role, make_sub_rng=make_sub_rng,
+                        set_pitcher_speed=set_pitcher_speed,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
