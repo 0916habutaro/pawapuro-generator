@@ -67,6 +67,7 @@ from generator.team_laser_beam_arm_fit import adjust as adjust_team_laser_beam_a
 from generator.team_wide_angle_power_fit import adjust as adjust_team_wide_angle_power_fit
 from generator.team_disruption_speed_fit import adjust as adjust_team_disruption_speed_fit
 from generator.team_line_drive_power_fit import adjust as adjust_team_line_drive_power_fit
+from generator import team_veteran_catcher_fielding_fit as veteran_catcher_fielding_fit
 from generator.team_pull_hitter_tenure_fit import adjust as adjust_team_pull_hitter_tenure_fit
 from generator.team_power_hitter_power_fit import adjust as adjust_team_power_hitter_power_fit
 from generator import team_crossfire_early_fit as crossfire_fit
@@ -9464,6 +9465,8 @@ def apply_fictional_fielder_balance(
         role="野手", age=int(player.get("age") or 0),
         ability_tilt=fictional_ability_rank_tilt("野手", position, values),
     )
+    if team_mode:
+        veteran_catcher_fielding_fit.remember(player, old_abilities, abilities, ability_numeric_value=ability_numeric_value)
     player["abilities"] = abilities
     fictional_adjust_physique(rng, player, "野手")
     return player
@@ -11894,8 +11897,12 @@ def generate_team(
     """最低人数を満たす支配下ロスターを生成する。外国人・編成目標は再抽選しない。"""
     team_seed = int(team_seed) if team_seed is not None else random.SystemRandom().randrange(SEED_MAX)
     token = _team_sharp_draw_enabled.set(roster_version == "v1")
+    catcher_token = veteran_catcher_fielding_fit.draws.set({} if roster_version == "v1" else None)
     try:
         for attempt in range(8):
+            captured = veteran_catcher_fielding_fit.draws.get()
+            if captured is not None:
+                captured.clear()
             try:
                 result = _generate_team_once(team_seed, team_name, master, profile, roster_version, attempt)
                 if roster_version == "v1":
@@ -11944,11 +11951,15 @@ def generate_team(
                         special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
                         make_sub_rng=make_sub_rng,
                     )
+                    veteran_catcher_fielding_fit.finalize(
+                        result["players"], ability_numeric_value=ability_numeric_value, ability=ability,
+                    )
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
                     raise
     finally:
+        veteran_catcher_fielding_fit.draws.reset(catcher_token)
         _team_sharp_draw_enabled.reset(token)
 
 
