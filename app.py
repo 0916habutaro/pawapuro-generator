@@ -69,6 +69,7 @@ from generator.team_wide_angle_power_fit import adjust as adjust_team_wide_angle
 from generator.team_disruption_speed_fit import adjust as adjust_team_disruption_speed_fit
 from generator.team_line_drive_power_fit import adjust as adjust_team_line_drive_power_fit
 from generator import team_veteran_catcher_fielding_fit as veteran_catcher_fielding_fit
+from generator import team_low_speed_baserunning_fit as low_speed_baserunning_fit
 from generator.team_pull_hitter_tenure_fit import adjust as adjust_team_pull_hitter_tenure_fit
 from generator.team_power_hitter_power_fit import adjust as adjust_team_power_hitter_power_fit
 from generator import team_crossfire_early_fit as crossfire_fit
@@ -7719,6 +7720,7 @@ def fictional_ranked_specials(
     age: int | None = None,
     ability_tilt: Any = None,
     npb_years: int | None = None,
+    baserunning_observer: Any = None,
 ) -> dict[str, str]:
     """ランク特能を実在の分布から引き直す。能力・選手格による補正では A・G を新たに作らない。
 
@@ -7744,12 +7746,15 @@ def fictional_ranked_specials(
         if role == "投手" and group == "回復":
             weights = early_pitcher_recovery_weights(weights, npb_years, reliever=key == "回復_救援")
         base = weighted_choice(rng, list(weights.items()))
-        shift = link_shift(group)
+        speed_shift = link_shift(group)
+        shift = speed_shift
         if group not in FICTIONAL_PHYSICAL_RANKED:
             shift += int(rng.random() < up_rate) - int(rng.random() < down_rate)
         value = shifted_rank(base, shift)
         if base not in {"A", "G"}:
             value = {"A": "B", "G": "F"}.get(value, value)
+        if baserunning_observer is not None and group == "走塁":
+            baserunning_observer(base, speed_shift, shift - speed_shift, value, names[base], names[value])
         result[group] = names[value]
     return result
 
@@ -9465,6 +9470,7 @@ def apply_fictional_fielder_balance(
         weights_key=lambda group: fictional_fielder_ranked_weights_key(group, position, batting_throwing),
         role="野手", age=int(player.get("age") or 0),
         ability_tilt=fictional_ability_rank_tilt("野手", position, values),
+        baserunning_observer=low_speed_baserunning_fit.observer(player, speed, make_sub_rng) if team_mode else None,
     )
     if team_mode:
         veteran_catcher_fielding_fit.remember(player, old_abilities, abilities, ability_numeric_value=ability_numeric_value)
@@ -11899,11 +11905,15 @@ def generate_team(
     team_seed = int(team_seed) if team_seed is not None else random.SystemRandom().randrange(SEED_MAX)
     token = _team_sharp_draw_enabled.set(roster_version == "v1")
     catcher_token = veteran_catcher_fielding_fit.draws.set({} if roster_version == "v1" else None)
+    running_token = low_speed_baserunning_fit.draws.set({} if roster_version == "v1" else None)
     try:
         for attempt in range(8):
             captured = veteran_catcher_fielding_fit.draws.get()
             if captured is not None:
                 captured.clear()
+            running_draws = low_speed_baserunning_fit.draws.get()
+            if running_draws is not None:
+                running_draws.clear()
             try:
                 result = _generate_team_once(team_seed, team_name, master, profile, roster_version, attempt)
                 if roster_version == "v1":
@@ -11960,11 +11970,13 @@ def generate_team(
                         special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
                         make_sub_rng=make_sub_rng,
                     )
+                    low_speed_baserunning_fit.finalize(result["players"], ability_numeric_value=ability_numeric_value)
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
                     raise
     finally:
+        low_speed_baserunning_fit.draws.reset(running_token)
         veteran_catcher_fielding_fit.draws.reset(catcher_token)
         _team_sharp_draw_enabled.reset(token)
 
