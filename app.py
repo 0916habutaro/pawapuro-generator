@@ -72,6 +72,7 @@ from generator import team_veteran_catcher_fielding_fit as veteran_catcher_field
 from generator import team_low_speed_baserunning_fit as low_speed_baserunning_fit
 from generator.team_pitcher_role_balance_fit import adjust as adjust_team_pitcher_role_balance_fit
 from generator.team_underhand_form_fit import adjust as adjust_team_underhand_form_fit
+from generator.team_foreign_relief_pitch_mix import adjust as adjust_team_foreign_relief_pitch_mix
 from generator.team_left_three_quarter_fit import THREE_QUARTER, adjust as adjust_team_left_three_quarter_fit
 from generator.team_sidearm_form_fit import OVERHAND, adjust as adjust_team_sidearm_form_fit
 from generator.team_sidearm_form_fit import convert_right_starters as convert_team_right_starter_sidearm_fit
@@ -12027,6 +12028,10 @@ def generate_team(
                     adjust_team_left_three_quarter_fit(
                         result["players"], team_pitcher_role=team_pitcher_role,
                         make_sub_rng=make_sub_rng, draw_three_quarter=draw_team_three_quarter_form,
+                    )
+                    adjust_team_foreign_relief_pitch_mix(
+                        result["players"], team_pitcher_role=team_pitcher_role,
+                        pitch_movement=pitch_movement, make_sub_rng=make_sub_rng,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
