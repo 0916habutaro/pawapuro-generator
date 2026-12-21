@@ -70,6 +70,7 @@ from generator.team_disruption_speed_fit import adjust as adjust_team_disruption
 from generator.team_line_drive_power_fit import adjust as adjust_team_line_drive_power_fit
 from generator import team_veteran_catcher_fielding_fit as veteran_catcher_fielding_fit
 from generator import team_low_speed_baserunning_fit as low_speed_baserunning_fit
+from generator.team_pitcher_role_balance_fit import adjust as adjust_team_pitcher_role_balance_fit
 from generator.team_pull_hitter_tenure_fit import adjust as adjust_team_pull_hitter_tenure_fit
 from generator.team_power_hitter_power_fit import adjust as adjust_team_power_hitter_power_fit
 from generator import team_crossfire_early_fit as crossfire_fit
@@ -11897,6 +11898,25 @@ def adjust_team_shortstop_tenure(domestic_players, team_seed):
         apply_pair(i, j)
 
 
+def team_pitcher_role_third_options(player: dict[str, Any], used: set[str]) -> list:
+    """Use the existing three-direction and speed-conditioned pitch type tables."""
+    table = FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE if FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE is not None else load_fictional_pitch_type_speed()
+    speed = pitcher_speed_value(player["abilities"])
+    if not table or speed is None:
+        return []
+    hand = str(player["batting_throwing"])
+    x = pitch_type_speed_x(table, speed, "右投")
+    weights = DIRECTION_SET_WEIGHTS_BY_HAND["右投"][3]
+    options = []
+    for code in DIRECTION_NAMES:
+        if code in used:
+            continue
+        names = pitch_type_name_weights(table, "右投", code, 1, x, hand)
+        if names:
+            options.append((names, weights.get(tuple(sorted(used | {code})), 1)))
+    return options
+
+
 def generate_team(
     team_seed: int | None = None, team_name: str = "", master: MasterData | None = None,
     profile: TeamProfile | None = None, *, roster_version: str = "v1",
@@ -11971,6 +11991,13 @@ def generate_team(
                         make_sub_rng=make_sub_rng,
                     )
                     low_speed_baserunning_fit.finalize(result["players"], ability_numeric_value=ability_numeric_value)
+                    adjust_team_pitcher_role_balance_fit(
+                        result["players"], ability=ability, ability_numeric_value=ability_numeric_value,
+                        make_sub_rng=make_sub_rng, team_pitcher_role=team_pitcher_role,
+                        primary_breaking_balls=primary_breaking_balls, pitch_movement=pitch_movement,
+                        breaking_by_name=BREAKING_BY_NAME, third_options=team_pitcher_role_third_options,
+                        make_breaking_ball=make_breaking_ball,
+                    )
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
