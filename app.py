@@ -72,6 +72,8 @@ from generator import team_veteran_catcher_fielding_fit as veteran_catcher_field
 from generator import team_low_speed_baserunning_fit as low_speed_baserunning_fit
 from generator.team_pitcher_role_balance_fit import adjust as adjust_team_pitcher_role_balance_fit
 from generator.team_underhand_form_fit import adjust as adjust_team_underhand_form_fit
+from generator.team_sidearm_form_fit import OVERHAND, adjust as adjust_team_sidearm_form_fit
+from generator.team_sidearm_form_fit import convert_right_starters as convert_team_right_starter_sidearm_fit
 from generator.team_pull_hitter_tenure_fit import adjust as adjust_team_pull_hitter_tenure_fit
 from generator.team_power_hitter_power_fit import adjust as adjust_team_power_hitter_power_fit
 from generator import team_crossfire_early_fit as crossfire_fit
@@ -6028,6 +6030,10 @@ def generate_form(rng: random.Random, ranges: dict[str, tuple[int, int]], type_w
     else:
         number = rng.randint(generic_max + 1, total_max)
     return form_type, number, int(is_generic)
+
+
+def draw_team_overhand_form(rng: random.Random) -> tuple[str, int, int]:
+    return generate_form(rng, PITCHING_FORM_RANGES, [(OVERHAND, 1)], PITCHING_FORM_GENERIC_RATE["架空球団用"])
 
 
 def generate_pitching_form(rng: random.Random, category: str, archetype: str, position: str) -> tuple[str, int, int]:
@@ -12003,6 +12009,15 @@ def generate_team(
                         result["players"], ability_numeric_value=ability_numeric_value,
                         team_pitcher_role=team_pitcher_role, make_sub_rng=make_sub_rng,
                         set_pitcher_speed=set_pitcher_speed,
+                    )
+                    adjust_team_sidearm_form_fit(
+                        result["players"], pitcher_speed_value=pitcher_speed_value,
+                        team_pitcher_role=team_pitcher_role, make_sub_rng=make_sub_rng,
+                    )
+                    convert_team_right_starter_sidearm_fit(
+                        result["players"], pitcher_speed_value=pitcher_speed_value,
+                        team_pitcher_role=team_pitcher_role, make_sub_rng=make_sub_rng,
+                        draw_overhand=draw_team_overhand_form,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
