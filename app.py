@@ -33,6 +33,7 @@ from generator.team_mid_right_starter_recovery import adjust as adjust_mid_right
 from generator.team_veteran_outfielder_fielding import adjust as adjust_veteran_outfielder_fielding
 from generator.rating import player_rating, ranked_points
 from generator.team_low_pitch_command_fit import adjust as adjust_team_low_pitch_command_fit
+from generator.team_low_pitch_low_control_fit import adjust as adjust_team_low_pitch_low_control_fit
 from generator.team_average_hitter_contact_fit import adjust as adjust_team_average_hitter_contact_fit
 from generator.team_mid_left_starter_movement import adjust_team_mid_left_starter_movement
 from generator.team import (
@@ -11953,6 +11954,11 @@ def generate_team(
                     )
                     veteran_catcher_fielding_fit.finalize(
                         result["players"], ability_numeric_value=ability_numeric_value, ability=ability,
+                    )
+                    adjust_team_low_pitch_low_control_fit(
+                        result["players"], ability_numeric_value=ability_numeric_value, team_pitcher_role=team_pitcher_role,
+                        special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
+                        make_sub_rng=make_sub_rng,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
