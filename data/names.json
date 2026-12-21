@@ -10399,5 +10399,41 @@
       "ウェイチェン",
       "チーホン"
     ]
-  }
+  },
+  "パナマ": [
+    "Adrián Aguilar", "Adrián Arias", "Adrián Batista",
+    "Carlos Carrasco", "Carlos Dávila", "Carlos De León",
+    "Damián Franco", "Damián Guardia", "Damián Jiménez",
+    "Diego Lezcano", "Diego Moreno", "Diego Paredes",
+    "Emilio Ríos", "Emilio Salcedo", "Emilio Valdés",
+    "Javier Aguilar", "Javier Arias", "Javier Batista",
+    "Leo Carrasco", "Leo Dávila", "Leo De León",
+    "Marcos Franco", "Marcos Guardia", "Marcos Jiménez",
+    "Miguel Lezcano", "Miguel Moreno", "Miguel Paredes",
+    "Samuel Ríos", "Samuel Salcedo", "Samuel Valdés"
+  ],
+  "コロンビア": [
+    "Andrés Arango", "Andrés Barrera", "Andrés Beltrán",
+    "Camilo Cárdenas", "Camilo Duarte", "Camilo Galindo",
+    "Daniel Gutiérrez", "Daniel Londoño", "Daniel Marín",
+    "Felipe Mejía", "Felipe Ospina", "Felipe Patiño",
+    "Gabriel Rentería", "Gabriel Salazar", "Gabriel Zapata",
+    "Julián Arango", "Julián Barrera", "Julián Beltrán",
+    "Mateo Cárdenas", "Mateo Duarte", "Mateo Galindo",
+    "Nicolás Gutiérrez", "Nicolás Londoño", "Nicolás Marín",
+    "Rafael Mejía", "Rafael Ospina", "Rafael Patiño",
+    "Santiago Rentería", "Santiago Salazar", "Santiago Zapata"
+  ],
+  "プエルトリコ": [
+    "Adrián Acevedo", "Adrián Barreto", "Adrián Cordero",
+    "Ángel Del Valle", "Ángel Gallardo", "Ángel Galarza",
+    "Diego Laboy", "Diego Lugo", "Diego Maldonado",
+    "Emilio Meléndez", "Emilio Ocasio", "Emilio Pagán",
+    "Gabriel Pabón", "Gabriel Resto", "Gabriel Rivera",
+    "Iván Acevedo", "Iván Barreto", "Iván Cordero",
+    "Luis Del Valle", "Luis Gallardo", "Luis Galarza",
+    "Marco Laboy", "Marco Lugo", "Marco Maldonado",
+    "Nicolás Meléndez", "Nicolás Ocasio", "Nicolás Pagán",
+    "Rafael Pabón", "Rafael Resto", "Rafael Rivera"
+  ]
 }

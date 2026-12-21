@@ -73,6 +73,7 @@ from generator import team_low_speed_baserunning_fit as low_speed_baserunning_fi
 from generator.team_pitcher_role_balance_fit import adjust as adjust_team_pitcher_role_balance_fit
 from generator.team_underhand_form_fit import adjust as adjust_team_underhand_form_fit
 from generator.team_foreign_relief_pitch_mix import adjust as adjust_team_foreign_relief_pitch_mix
+from generator import team_foreign_origin_mix
 from generator.team_left_three_quarter_fit import THREE_QUARTER, adjust as adjust_team_left_three_quarter_fit
 from generator.team_sidearm_form_fit import OVERHAND, adjust as adjust_team_sidearm_form_fit
 from generator.team_sidearm_form_fit import convert_right_starters as convert_team_right_starter_sidearm_fit
@@ -5680,6 +5681,33 @@ def choose_profile_birthplace(rng: random.Random, places: dict[str, list[str]], 
     if nationality and nationality != "その他":
         return nationality
     return actual_nationality or nationality or rng.choice(places["日本"])
+
+
+def draw_team_foreign_origin_identity(rng, seed, origin, used_names, master):
+    """Regenerate identity alone; never regenerate the player or change the roster."""
+    profile = generate_foreign_profile(
+        rng, "助っ人外国人用", display_nationality=origin, used_names=set(used_names),
+    )
+    if profile and profile.nationality == origin:
+        return {
+            "name": profile.name, "nationality": origin, "actual_nationality": profile.actual_nationality,
+            "nationality_code": profile.nationality_code, "name_group_id": profile.name_group_id,
+            "name_group_name": profile.name_group_name, "skin_color": profile.skin_color,
+            "name_generation_fallback": False,
+            "birthplace": choose_profile_birthplace(rng, master.places, origin, profile.actual_nationality),
+        }
+    if not master.names.get(origin):
+        return None
+    for _ in range(9):
+        name = choose_name(rng, master.names, origin)
+        if name not in used_names:
+            return {
+                "name": name, "nationality": origin, "actual_nationality": origin,
+                "nationality_code": "", "name_group_id": 0, "name_group_name": "",
+                "skin_color": fallback_skin_color(seed, origin, name), "name_generation_fallback": True,
+                "birthplace": choose_profile_birthplace(rng, master.places, origin),
+            }
+    return None
 
 
 def fallback_skin_color(seed: int, nationality: str, name: str) -> int:
@@ -12032,6 +12060,15 @@ def generate_team(
                     adjust_team_foreign_relief_pitch_mix(
                         result["players"], team_pitcher_role=team_pitcher_role,
                         pitch_movement=pitch_movement, make_sub_rng=make_sub_rng,
+                    )
+                    # 既存の能力・背番号・他選手に波及させず、名前と出身情報だけを調整。
+                    team_foreign_origin_mix.adjust(
+                        result["players"],
+                        base_weights=FOREIGN_ROUTE_NATIONALITY_WEIGHTS[team_foreign_origin_mix.ROUTE],
+                        make_sub_rng=make_sub_rng,
+                        draw_identity=lambda rng, seed, origin, names: draw_team_foreign_origin_identity(
+                            rng, seed, origin, names, ability_master,
+                        ),
                     )
                 return result
             except tenure_floor.TenureMinimumError:
