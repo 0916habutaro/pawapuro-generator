@@ -75,6 +75,7 @@ from generator.team_underhand_form_fit import adjust as adjust_team_underhand_fo
 from generator.team_foreign_relief_pitch_mix import adjust as adjust_team_foreign_relief_pitch_mix
 from generator import team_foreign_origin_mix
 from generator import team_foreign_shortstop_power
+from generator import team_foreign_fielder_slots
 from generator.team_left_three_quarter_fit import THREE_QUARTER, adjust as adjust_team_left_three_quarter_fit
 from generator.team_sidearm_form_fit import OVERHAND, adjust as adjust_team_sidearm_form_fit
 from generator.team_sidearm_form_fit import convert_right_starters as convert_team_right_starter_sidearm_fit
@@ -7055,7 +7056,7 @@ def foreign_fielder_ranked_specials(
     return result
 
 
-def apply_foreign_fielder_balance(player: dict[str, Any], seed: int, master: MasterData) -> dict[str, Any]:
+def apply_foreign_fielder_balance(player: dict[str, Any], seed: int, master: MasterData, *, main_position: str | None = None) -> dict[str, Any]:
     """助っ人外国人野手を実在の外国人野手の傾向（能力の幅・弾道・ポジション・投打・体格・特能）に合わせて再調整する。"""
     rng = make_sub_rng(seed, FOREIGN_FIELDER_BALANCE_NAMESPACE)
     archetype = str(player.get("archetype", "")) or "バランス"
@@ -7064,7 +7065,8 @@ def apply_foreign_fielder_balance(player: dict[str, Any], seed: int, master: Mas
     age = int(player.get("age", 28))
 
     weights = dict(foreign_fielder_position_weights_by_archetype()).get(archetype) or list(FOREIGN_FIELDER_POSITION_TARGETS.items())
-    position = weighted_choice(rng, weights)
+    drawn_position = weighted_choice(rng, weights)
+    position = main_position or drawn_position
     if position != player.get("position"):
         player["position"] = position
         player["position_style"] = choose_position_style(rng, "野手", position, archetype) or FIELDER_STYLE_DEFAULTS.get(position, "")
@@ -11959,6 +11961,42 @@ def team_pitcher_role_third_options(player: dict[str, Any], used: set[str]) -> l
     return options
 
 
+def adjust_team_foreign_fielder_slots(players: list[dict[str, Any]], master: MasterData) -> None:
+    """Keep the full club's position totals, identities, jersey numbers and pitchers."""
+    index = team_foreign_fielder_slots.candidate_index(
+        players,
+        first_base_target=sum(p.get("role") == "野手" and p.get("position") == "一塁手" for p in players),
+        make_sub_rng=make_sub_rng,
+    )
+    if index is None:
+        return
+    old = players[index]
+    for plan in team_foreign_fielder_slots.plans(players, ability_numeric_value):
+        replacements = []
+        for i, position in plan:
+            player = copy.deepcopy(players[i])
+            rng = make_sub_rng(player["seed"], f"team_foreign_fielder_partner_style_v1:{position}")
+            style = choose_position_style(rng, "野手", position, player["archetype"]) or FIELDER_STYLE_DEFAULTS[position]
+            if style == "守備走塁遊撃手" and not all(
+                (ability_numeric_value(player["abilities"], k) or 0) >= v
+                for k, v in (("肩力", 58), ("守備力", 52), ("捕球", 45))
+            ):
+                style = FIELDER_STYLE_DEFAULTS[position]
+            shortstop_tenure.exchange_main_and_sub(player, position, style)
+            if special_constraint_violations(player):
+                break
+            replacements.append((i, player))
+        else:
+            new = copy.deepcopy(old)
+            apply_foreign_fielder_balance(new, new["seed"], master, main_position="一塁手")
+            if special_constraint_violations(new):
+                return
+            players[index].update(new)
+            for i, p in replacements:
+                players[i].update(p)
+            return
+
+
 def generate_team(
     team_seed: int | None = None, team_name: str = "", master: MasterData | None = None,
     profile: TeamProfile | None = None, *, roster_version: str = "v1",
@@ -12062,6 +12100,7 @@ def generate_team(
                         result["players"], team_pitcher_role=team_pitcher_role,
                         pitch_movement=pitch_movement, make_sub_rng=make_sub_rng,
                     )
+                    adjust_team_foreign_fielder_slots(result["players"], ability_master)
                     team_foreign_shortstop_power.adjust(
                         result["players"], ability=ability, ability_numeric_value=ability_numeric_value,
                         make_sub_rng=make_sub_rng,
