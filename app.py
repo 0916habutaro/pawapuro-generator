@@ -77,6 +77,7 @@ from generator import team_total_pitch_count_fit
 from generator import team_role_stamina_fit
 from generator import team_starter_route_stamina_fit
 from generator import team_sub_position_fit
+from generator import team_position_coverage_fit
 from generator import team_foreign_ability_fit
 from generator import team_foreign_fielder_age
 from generator import team_foreign_role_mix
@@ -12259,6 +12260,11 @@ def generate_team(
                         ability=ability, ability_numeric_value=ability_numeric_value,
                     )
                     team_sub_position_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value,
+                        special_constraint_violations=special_constraint_violations,
+                    )
+                    team_position_coverage_fit.adjust(
                         result["players"], make_sub_rng=make_sub_rng,
                         ability_numeric_value=ability_numeric_value,
                         special_constraint_violations=special_constraint_violations,
