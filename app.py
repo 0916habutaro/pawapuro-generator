@@ -76,6 +76,7 @@ from generator.team_foreign_relief_pitch_mix import adjust as adjust_team_foreig
 from generator import team_foreign_origin_mix
 from generator import team_foreign_shortstop_power
 from generator import team_foreign_fielder_slots
+from generator import team_foreign_first_base_catching
 from generator.team_left_three_quarter_fit import THREE_QUARTER, adjust as adjust_team_left_three_quarter_fit
 from generator.team_sidearm_form_fit import OVERHAND, adjust as adjust_team_sidearm_form_fit
 from generator.team_sidearm_form_fit import convert_right_starters as convert_team_right_starter_sidearm_fit
@@ -12104,6 +12105,9 @@ def generate_team(
                     team_foreign_shortstop_power.adjust(
                         result["players"], ability=ability, ability_numeric_value=ability_numeric_value,
                         make_sub_rng=make_sub_rng,
+                    )
+                    team_foreign_first_base_catching.adjust(
+                        result["players"], ability=ability, ability_numeric_value=ability_numeric_value,
                     )
                     # 既存の能力・背番号・他選手に波及させず、名前と出身情報だけを調整。
                     team_foreign_origin_mix.adjust(
