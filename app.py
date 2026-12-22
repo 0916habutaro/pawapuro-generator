@@ -73,6 +73,9 @@ from generator import team_low_speed_baserunning_fit as low_speed_baserunning_fi
 from generator.team_pitcher_role_balance_fit import adjust as adjust_team_pitcher_role_balance_fit
 from generator.team_underhand_form_fit import adjust as adjust_team_underhand_form_fit
 from generator.team_foreign_relief_pitch_mix import adjust as adjust_team_foreign_relief_pitch_mix
+from generator import team_foreign_ability_fit
+from generator import team_foreign_fielder_age
+from generator import team_foreign_role_mix
 from generator import team_foreign_origin_mix
 from generator import team_foreign_shortstop_power
 from generator import team_foreign_fielder_slots
@@ -1689,28 +1692,30 @@ def foreign_route_tenure_multiplier(route: str, years: int) -> float:
     return 1.0
 
 
-def choose_foreign_tenure(rng: random.Random, role: str, age: int, route: str) -> int:
+def choose_foreign_tenure(rng: random.Random, role: str, age: int, route: str, *, team_fielder_fit=False) -> int:
     max_years = max(1, age - 17)
     eligible = []
     for years, weight in FOREIGN_NPB_TENURE_WEIGHTS[role]:
         if years <= max_years:
             multiplier = foreign_tenure_age_multiplier(role, age, years)
             multiplier *= foreign_route_tenure_multiplier(route, years)
+            if team_fielder_fit and role == "野手":
+                multiplier *= team_foreign_fielder_age.tenure_weight(route, age, years)
             eligible.append((years, weight * multiplier))
     return int(weighted_choice(rng, eligible))
 
 
-def generate_foreign_context(seed: int, role: str, current_year: int = NPB_CURRENT_YEAR) -> dict[str, Any]:
+def generate_foreign_context(seed: int, role: str, current_year: int = NPB_CURRENT_YEAR, *, team_fielder_fit=False) -> dict[str, Any]:
     """Generate the shared route, age, nationality, and NPB-stint context."""
     rng = make_sub_rng(seed, "foreign_context_v1")
     route = str(weighted_choice(rng, FOREIGN_ROUTE_WEIGHTS[role]))
     age_weights = [
-        (age, weight * foreign_route_age_multiplier(route, age))
+        (age, weight * foreign_route_age_multiplier(route, age) * (team_foreign_fielder_age.age_weight(route, age) if team_fielder_fit and role == "野手" else 1.0))
         for age, weight in FOREIGN_AGE_WEIGHTS[role]
     ]
     age = int(weighted_choice(rng, age_weights))
     nationality = str(weighted_choice(rng, FOREIGN_ROUTE_NATIONALITY_WEIGHTS[route]))
-    npb_years = choose_foreign_tenure(rng, role, age, route)
+    npb_years = choose_foreign_tenure(rng, role, age, route, team_fielder_fit=team_fielder_fit)
     stint_start = current_year - npb_years + 1
     returnee_eligible = age >= 28 and route not in {"taiwan_amateur_direct", "north_america_amateur_direct"}
     is_returnee = bool(returnee_eligible and rng.random() < FOREIGN_RETURNEE_RATE)
@@ -9991,7 +9996,7 @@ def apply_draft_fielder_balance(player: dict[str, Any], seed: int, master: Maste
     return player
 
 
-def generate_player(role: str, category: str, master: MasterData, seed: int | None = None, used_names: set[str] | None = None, apply_age_special_tail: bool = True, apply_individual_age_profile: bool = True, apply_ranked_age_profile: bool = True, apply_pro_year_profile: bool = True, apply_physique: bool = True, include_physique_baseline: bool = False, team_profile: TeamProfile | None = None, accept: Callable[[dict[str, Any]], bool] | None = None, *, team_career: tuple[int, str] | None = None, team_fielder_slot: tuple[int, str, str, str] | None = None, team_pitcher_slot: tuple[int, str, str, str] | None = None) -> dict[str, Any] | None:
+def generate_player(role: str, category: str, master: MasterData, seed: int | None = None, used_names: set[str] | None = None, apply_age_special_tail: bool = True, apply_individual_age_profile: bool = True, apply_ranked_age_profile: bool = True, apply_pro_year_profile: bool = True, apply_physique: bool = True, include_physique_baseline: bool = False, team_profile: TeamProfile | None = None, accept: Callable[[dict[str, Any]], bool] | None = None, *, team_career: tuple[int, str] | None = None, team_fielder_slot: tuple[int, str, str, str] | None = None, team_pitcher_slot: tuple[int, str, str, str] | None = None, team_foreign_fielder_fit: bool = False) -> dict[str, Any] | None:
     """選手を1人作る。
 
     team_profile: 球団生成モードの戦力・カラー。架空球団用の国内選手にだけ、年齢・選手格・型の重みの倍率として効く。
@@ -10002,6 +10007,8 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
     型・ポジションスタイルが決まった時点でももう1回呼ぶ（stage が "type"）。
     どちらも None のときは乱数の消費順を含めて従来と完全に同じ結果になる。
     """
+    if team_foreign_fielder_fit and (role != "野手" or category != "助っ人外国人用"):
+        raise ValueError("外国人野手の球団用補正は対象カテゴリに限ります。")
     if team_fielder_slot is not None:
         if role != "野手" or category != "架空球団用" or team_profile is None or team_career is None:
             raise ValueError("守備枠の指定は球団生成の国内野手に限ります。")
@@ -10022,7 +10029,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
     rng = random.Random(seed)
     draft_source_type = choose_draft_source_type(rng) if category == "ドラフト候補用" else ""
     if category == "助っ人外国人用":
-        foreign_context = generate_foreign_context(seed, role)
+        foreign_context = generate_foreign_context(seed, role, team_fielder_fit=team_foreign_fielder_fit)
         age = int(foreign_context["age"])
         player_class = choose_player_class(make_sub_rng(seed, f"foreign_player_class_v2:{role}"), "助っ人外国人用", age, int(foreign_context["npb_years"]), str(foreign_context["foreign_route"]))
         career_history = foreign_career_history(foreign_context)
@@ -10344,6 +10351,7 @@ def generate_foreign_import_roster(
     master: MasterData | None = None,
     used_names: set[str] | None = None,
     composition: dict[str, int] | None = None,
+    *, team_fielder_fit=False,
 ) -> list[dict[str, Any]]:
     """Generate only the foreign-import portion of one fictional NPB team roster.
 
@@ -10363,6 +10371,7 @@ def generate_foreign_import_roster(
                     master,
                     seed=seed_rng.randrange(SEED_MAX),
                     used_names=set(used_names),
+                    **({"team_foreign_fielder_fit": True} if team_fielder_fit and role == "野手" else {}),
                 )
                 if str(player["name"]) not in used_names:
                     break
@@ -10371,6 +10380,71 @@ def generate_foreign_import_roster(
             used_names.add(str(player["name"]))
             players.append(player)
     return players
+
+
+
+def generate_team_foreign_roster(seed, master, used_names, targets, *, age_fit=False):
+    """Rebalance import slots before domestic generation; keep unaffected import
+    draws and use fresh independent seeds only for changed slots."""
+    legacy = targets["foreign_legacy_targets"]
+    expected = targets["foreign_targets"]
+    baseline = generate_foreign_import_roster(seed, master, used_names=used_names, composition=legacy,
+                                              team_fielder_fit=age_fit)
+    rng = make_sub_rng(seed, "team_foreign_extra_slots_v1")
+    selected = []
+    for role in ("投手", "野手"):
+        group = [p for p in baseline if p["role"] == role]
+        selected.extend(group[:expected[role]])
+        for p in group[expected[role]:]:
+            used_names.discard(str(p["name"]))
+        for _ in range(max(0, expected[role]-len(group))):
+            for _attempt in range(TEAM_ROSTER_DOMESTIC_MAX_ATTEMPTS):
+                p = generate_player(role, "助っ人外国人用", master, seed=rng.randrange(SEED_MAX),
+                                    used_names=set(used_names),
+                                    **({"team_foreign_fielder_fit": True} if age_fit and role == "野手" else {}))
+                if str(p["name"]) not in used_names:
+                    used_names.add(str(p["name"]))
+                    selected.append(p)
+                    break
+            else:
+                raise RuntimeError("外国人追加枠の名前が重複しています。")
+    pitchers = [p for p in selected if p["role"] == "投手"]
+    starters = sum(p["position"] == "先発" for p in pitchers)
+    desired = team_foreign_role_mix.role_target(seed, len(pitchers), starters, make_sub_rng)
+    if desired == starters:
+        return selected
+    to_start = desired > starters
+    # Prefer a swingman or middle reliever over replacing a dedicated closer.
+    donors = [p for p in pitchers if (p["position"] != "先発") == to_start]
+    donors.sort(key=lambda p: (p["position"] == "抑え",
+                               p.get("starter_aptitude" if to_start else "reliever_aptitude") == "-",
+                               p["seed"]))
+    role_rng = make_sub_rng(seed, "team_foreign_replacement_pitcher_v1")
+    for donor in donors[:abs(desired-starters)]:
+        others = used_names - {str(donor["name"])}
+        hand = donor["batting_throwing"][0]
+        replacement = None
+        # Matching the original throwing hand where feasible avoids unintended
+        # changes to the left-handed slot allocation. No post-hoc role edits.
+        for i in range(32):
+            candidate = generate_player(
+                "投手", "助っ人外国人用", master, seed=role_rng.randrange(SEED_MAX),
+                used_names=set(others),
+                accept=lambda info: (info["position"] == "先発") == to_start,
+            )
+            if candidate is None or str(candidate["name"]) in others:
+                continue
+            if replacement is None:
+                replacement = candidate
+            if candidate["batting_throwing"][0] == hand:
+                replacement = candidate
+                break
+        if replacement is None:
+            continue
+        selected[selected.index(donor)] = replacement
+        used_names.discard(str(donor["name"]))
+        used_names.add(str(replacement["name"]))
+    return selected
 
 
 def choose_team_roster_composition(seed: int) -> dict[str, int]:
@@ -12121,6 +12195,11 @@ def generate_team(
                         ability_numeric_value=ability_numeric_value, conflicts=FOREIGN_PITCHER_SPECIAL_CONFLICTS,
                         is_special_allowed_for_player=is_special_allowed_for_player, aptitude_keys=PITCHER_APTITUDE_KEYS,
                     )
+                    team_foreign_ability_fit.adjust(
+                        result["players"], ability=ability, ability_numeric_value=ability_numeric_value,
+                        make_sub_rng=make_sub_rng, special_count_bounds=special_count_bounds,
+                        is_countable_special=is_countable_special,
+                    )
                     # 既存の能力・背番号・他選手に波及させず、名前と出身情報だけを調整。
                     team_foreign_origin_mix.adjust(
                         result["players"],
@@ -12301,12 +12380,13 @@ def _generate_team_once(
         raise ValueError(f"未対応の球団生成方式です: {roster_version}")
     started = time.perf_counter()
     master = master or load_master_data()
-    targets = build_team_targets(team_seed)
+    targets = build_team_targets(team_seed, foreign_mix_v2=roster_version == "v1")
     profile = profile or build_team_profile(team_seed)
     used_names: set[str] = set()
 
     # 1. 外国人選手を先に作る（ポジション・役割は固定しない）
-    foreign_players = generate_foreign_import_roster(team_seed, master, used_names=used_names, composition=targets["foreign_targets"])
+    foreign_players = (generate_team_foreign_roster(team_seed, master, used_names, targets, age_fit=True) if roster_version == "v1"
+                       else generate_foreign_import_roster(team_seed, master, used_names=used_names, composition=targets["foreign_targets"]))
 
     # 2. 外国人の分を目標から引く
     pitcher_slots, left_target, fielder_slots = subtract_foreign_from_targets(targets, foreign_players)

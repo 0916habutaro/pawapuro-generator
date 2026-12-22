@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from generator.rating import player_rating
+from generator import team_foreign_role_mix
 
 APP_DIR = Path(__file__).resolve().parents[1]
 REFERENCE_DIR = APP_DIR / "data" / "reference"
@@ -320,7 +321,7 @@ def fit_fielder_positions(positions: dict[str, int], total: int, bounds: dict[st
     return positions
 
 
-def build_team_targets(team_seed: int) -> dict[str, Any]:
+def build_team_targets(team_seed: int, *, foreign_mix_v2: bool = True) -> dict[str, Any]:
     """実在60チームから1つをテンプレートとして選び、少し揺らして目標の人数を作る。"""
     rng = make_sub_rng(team_seed, TEMPLATE_NAMESPACE)
     template = choose_template(rng)
@@ -355,7 +356,8 @@ def build_team_targets(team_seed: int) -> dict[str, Any]:
     starters = int(_clamp(starters, 1, pitchers - 1))
     left = int(_clamp(int(template["left_pitchers"]) + rng.choice((-1, 0, 1)), *LEFT_PITCHER_RANGE))
     left = min(left, pitchers)
-    foreign = {"投手": min(int(template["foreign_pitchers"]), pitchers), "野手": min(int(template["foreign_fielders"]), fielders)}
+    legacy_foreign = {"投手": min(int(template["foreign_pitchers"]), pitchers), "野手": min(int(template["foreign_fielders"]), fielders)}
+    foreign = team_foreign_role_mix.choose_counts(team_seed, template, legacy_foreign, make_sub_rng) if foreign_mix_v2 else legacy_foreign
     return {
         "template": {"season": int(template["season"]), "team": str(template["team"])},
         "total": pitchers + fielders,
@@ -364,6 +366,7 @@ def build_team_targets(team_seed: int) -> dict[str, Any]:
         "pitcher_targets": {"先発": starters, "救援": pitchers - starters, "左投": left},
         "fielder_targets": positions,
         "foreign_targets": foreign,
+        "foreign_legacy_targets": legacy_foreign,
     }
 
 
