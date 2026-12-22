@@ -73,6 +73,7 @@ from generator import team_low_speed_baserunning_fit as low_speed_baserunning_fi
 from generator.team_pitcher_role_balance_fit import adjust as adjust_team_pitcher_role_balance_fit
 from generator.team_underhand_form_fit import adjust as adjust_team_underhand_form_fit
 from generator.team_foreign_relief_pitch_mix import adjust as adjust_team_foreign_relief_pitch_mix
+from generator import team_total_pitch_count_fit
 from generator import team_foreign_ability_fit
 from generator import team_foreign_fielder_age
 from generator import team_foreign_role_mix
@@ -12037,6 +12038,38 @@ def team_pitcher_role_third_options(player: dict[str, Any], used: set[str]) -> l
     return options
 
 
+def team_total_pitch_count_add(player, first, movement, rng):
+    """Select only an unused direction, using existing hand/speed pitch weights."""
+    used = {str(ball["direction_code"]) for ball in first}
+    batting_throwing = player["batting_throwing"]
+    if player.get("roster_origin") == "foreign_import":
+        options = [(name, weight) for name, weight in FOREIGN_PITCH_WEIGHTS.items()
+                   if str(BREAKING_BY_NAME[name]["direction_code"]) not in used
+                   and name in allowed_pitch_names_for_generation(str(BREAKING_BY_NAME[name]["direction_code"]), batting_throwing)
+                   and BREAKING_BY_NAME[name]["min_movement"] <= movement <= BREAKING_BY_NAME[name]["max_movement"]]
+        return make_breaking_ball(weighted_choice(rng, options), movement, False, 1) if options else None
+    table = FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE if FICTIONAL_PITCH_TYPE_SPEED_OVERRIDE is not None else load_fictional_pitch_type_speed()
+    speed = pitcher_speed_value(player["abilities"])
+    if not table or speed is None:
+        return None
+    hand = "左投" if batting_throwing.startswith("左投") else "右投"
+    x = pitch_type_speed_x(table, speed, hand)
+    weights = table["方向の組の重み"][hand].get(str(len(first) + 1), {})
+    slopes = table["方向の傾き"][hand]
+    options = []
+    for code in DIRECTION_NAMES:
+        if code in used:
+            continue
+        names = pitch_type_name_weights(table, hand, code, movement, x, batting_throwing)
+        combo = "".join(sorted(used | {code}))
+        weight = float(weights.get(combo, 0)) * math.exp(x * sum(float(slopes[c]) for c in combo))
+        if names and weight > 0:
+            options.append((names, weight))
+    if not options:
+        return None
+    return make_breaking_ball(weighted_choice(rng, weighted_choice(rng, options)), movement, False, 1)
+
+
 def adjust_team_foreign_fielder_slots(players: list[dict[str, Any]], master: MasterData) -> None:
     """Keep the full club's position totals, identities, jersey numbers and pitchers."""
     index = team_foreign_fielder_slots.candidate_index(
@@ -12208,6 +12241,11 @@ def generate_team(
                         draw_identity=lambda rng, seed, origin, names: draw_team_foreign_origin_identity(
                             rng, seed, origin, names, ability_master,
                         ),
+                    )
+                    team_total_pitch_count_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng,
+                        team_pitcher_role=team_pitcher_role, pitch_movement=pitch_movement,
+                        breaking_by_name=BREAKING_BY_NAME, add_pitch=team_total_pitch_count_add,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
