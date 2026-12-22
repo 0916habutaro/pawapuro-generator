@@ -77,6 +77,7 @@ from generator import team_foreign_origin_mix
 from generator import team_foreign_shortstop_power
 from generator import team_foreign_fielder_slots
 from generator import team_foreign_first_base_catching
+from generator import team_foreign_outfield_fit, team_foreign_speed_stability
 from generator.team_left_three_quarter_fit import THREE_QUARTER, adjust as adjust_team_left_three_quarter_fit
 from generator.team_sidearm_form_fit import OVERHAND, adjust as adjust_team_sidearm_form_fit
 from generator.team_sidearm_form_fit import convert_right_starters as convert_team_right_starter_sidearm_fit
@@ -12108,6 +12109,17 @@ def generate_team(
                     )
                     team_foreign_first_base_catching.adjust(
                         result["players"], ability=ability, ability_numeric_value=ability_numeric_value,
+                    )
+                    team_foreign_outfield_fit.adjust_fielding(
+                        result["players"], ability=ability, ability_numeric_value=ability_numeric_value, make_sub_rng=make_sub_rng,
+                    )
+                    team_foreign_outfield_fit.adjust_baserunning(
+                        result["players"], ability_numeric_value=ability_numeric_value, make_sub_rng=make_sub_rng,
+                    )
+                    team_foreign_speed_stability.adjust(
+                        result["players"], ability_master.abilities, pitcher_speed_value=pitcher_speed_value,
+                        ability_numeric_value=ability_numeric_value, conflicts=FOREIGN_PITCHER_SPECIAL_CONFLICTS,
+                        is_special_allowed_for_player=is_special_allowed_for_player, aptitude_keys=PITCHER_APTITUDE_KEYS,
                     )
                     # 既存の能力・背番号・他選手に波及させず、名前と出身情報だけを調整。
                     team_foreign_origin_mix.adjust(
