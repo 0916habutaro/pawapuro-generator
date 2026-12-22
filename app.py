@@ -76,6 +76,7 @@ from generator.team_foreign_relief_pitch_mix import adjust as adjust_team_foreig
 from generator import team_total_pitch_count_fit
 from generator import team_role_stamina_fit
 from generator import team_starter_route_stamina_fit
+from generator import team_sub_position_fit
 from generator import team_foreign_ability_fit
 from generator import team_foreign_fielder_age
 from generator import team_foreign_role_mix
@@ -12256,6 +12257,11 @@ def generate_team(
                     team_starter_route_stamina_fit.adjust(
                         result["players"], make_sub_rng=make_sub_rng,
                         ability=ability, ability_numeric_value=ability_numeric_value,
+                    )
+                    team_sub_position_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value,
+                        special_constraint_violations=special_constraint_violations,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
