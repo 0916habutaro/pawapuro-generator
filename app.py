@@ -81,6 +81,7 @@ from generator import team_position_coverage_fit
 from generator import team_presence_fit
 from generator import team_age_ability_fit
 from generator import team_foreign_ability_fit
+from generator import team_foreign_age_slots
 from generator import team_foreign_fielder_age
 from generator import team_foreign_role_mix
 from generator import team_foreign_origin_mix
@@ -6650,7 +6651,7 @@ def foreign_pitcher_ranked_specials(
     return result
 
 
-def apply_foreign_pitcher_balance(player: dict[str, Any], seed: int, master: MasterData) -> dict[str, Any]:
+def apply_foreign_pitcher_balance(player: dict[str, Any], seed: int, master: MasterData, *, fixed_batting_throwing: str | None = None) -> dict[str, Any]:
     """助っ人外国人投手を実在の外国人投手の傾向（能力・体格・球種・特能）に合わせて再調整する。"""
     rng = make_sub_rng(seed, FOREIGN_PITCHER_BALANCE_NAMESPACE)
     position = foreign_pitcher_role_name(str(player.get("position", "")))
@@ -6663,6 +6664,7 @@ def apply_foreign_pitcher_balance(player: dict[str, Any], seed: int, master: Mas
     batting_throwing = str(player.get("batting_throwing", ""))
     if batting_throwing.startswith("左投") and rng.random() < FOREIGN_PITCHER_LEFT_TO_RIGHT_RATE:
         batting_throwing = "右投" + batting_throwing[2:]
+    batting_throwing = fixed_batting_throwing or batting_throwing
     player["batting_throwing"] = batting_throwing
     player["handedness"] = handedness_from_batting_throwing(batting_throwing)
 
@@ -7074,7 +7076,7 @@ def foreign_fielder_ranked_specials(
     return result
 
 
-def apply_foreign_fielder_balance(player: dict[str, Any], seed: int, master: MasterData, *, main_position: str | None = None) -> dict[str, Any]:
+def apply_foreign_fielder_balance(player: dict[str, Any], seed: int, master: MasterData, *, main_position: str | None = None, fixed_batting_throwing: str | None = None, fixed_physique: tuple[int, int] | None = None) -> dict[str, Any]:
     """助っ人外国人野手を実在の外国人野手の傾向（能力の幅・弾道・ポジション・投打・体格・特能）に合わせて再調整する。"""
     rng = make_sub_rng(seed, FOREIGN_FIELDER_BALANCE_NAMESPACE)
     archetype = str(player.get("archetype", "")) or "バランス"
@@ -7089,12 +7091,15 @@ def apply_foreign_fielder_balance(player: dict[str, Any], seed: int, master: Mas
         player["position"] = position
         player["position_style"] = choose_position_style(rng, "野手", position, archetype) or FIELDER_STYLE_DEFAULTS.get(position, "")
     batting_throwing = foreign_fielder_batting_throwing(rng, position)
+    batting_throwing = fixed_batting_throwing or batting_throwing
     player["batting_throwing"] = batting_throwing
     player["handedness"] = handedness_from_batting_throwing(batting_throwing)
     player["acquisition_role"] = foreign_fielder_acquisition_role(rng, str(player.get("acquisition_role", "")), position, player_class, age)
 
     height_mean = FOREIGN_FIELDER_HEIGHT_BY_NATIONALITY.get(str(player.get("nationality", "")), 187.5) + FOREIGN_FIELDER_HEIGHT_BY_POSITION.get(position, 0.0)
     height, weight = foreign_physique(rng, height_mean, 6.0, 172, 205, 28.5, 1.6, 25.0, 32.5)
+    if fixed_physique is not None:
+        height, weight = fixed_physique
     player.update({"height": height, "weight": weight, "height_cm": height, "weight_kg": weight})
 
     old_abilities = dict(player.get("abilities", {}))
@@ -12116,6 +12121,186 @@ def adjust_team_foreign_fielder_slots(players: list[dict[str, Any]], master: Mas
             return
 
 
+
+def adjust_team_foreign_age_slots(players: list[dict[str, Any]], master: MasterData) -> None:
+    """Assign age-correlated foreign slots while preserving the club totals."""
+    def keep_identity(old, new):
+        for key in ("height", "weight", "height_cm", "weight_kg",
+                    "pitching_form_type", "pitching_form_number", "pitching_form_is_generic",
+                    "growth_type", "growth_type_label"):
+            if key in old:
+                new[key] = old[key]
+        # Do not introduce/remove the late presence quota before its own pass.
+        presence = "投手存在感" if old["role"] == "投手" else "野手存在感"
+        traits = [s for s in new["special_abilities"] if s != presence]
+        if presence in old["special_abilities"]:
+            traits.append(presence)
+        new["special_abilities"] = traits
+        lo, hi = special_count_bounds(new["category"], new["player_class"])
+        if not lo <= sum(is_countable_special(x) for x in traits) <= hi:
+            return None
+        return None if special_constraint_violations(new) else new
+
+    def rebuild_pitcher(old, slot):
+        new = copy.deepcopy(old)
+        new["position"] = slot["position"]
+        for key in PITCHER_APTITUDE_KEYS:
+            new[key] = slot[key]
+            new["abilities"][key] = slot[key]
+        seed = make_sub_rng(old["seed"], "team_foreign_age_pitcher_rebuild_v1").randrange(SEED_MAX)
+        rng = make_sub_rng(seed, "team_foreign_age_role_style_v1")
+        new["position_style"] = choose_position_style(rng, "投手", new["position"], old["archetype"])
+        apply_foreign_pitcher_balance(new, seed, master, fixed_batting_throwing=old["batting_throwing"])
+        return keep_identity(old, new)
+
+    def rebuild_fielder(old, position):
+        new = copy.deepcopy(old)
+        seed = make_sub_rng(old["seed"], "team_foreign_age_fielder_rebuild_v1").randrange(SEED_MAX)
+        apply_foreign_fielder_balance(new, seed, master, main_position=position,
+                                      fixed_batting_throwing=old["batting_throwing"],
+                                      fixed_physique=(old["height_cm"], old["weight_kg"]))
+        return keep_identity(old, new)
+
+    def exchange_domestic(old, position):
+        new = copy.deepcopy(old)
+        rng = make_sub_rng(old["seed"], "team_foreign_age_domestic_style_v1")
+        style = choose_position_style(rng, "野手", position, old["archetype"]) or FIELDER_STYLE_DEFAULTS[position]
+        if style == "守備走塁遊撃手" and not all(
+            (ability_numeric_value(new["abilities"], k) or 0) >= v
+            for k,v in (("肩力",58),("守備力",52),("捕球",45))
+        ):
+            style = FIELDER_STYLE_DEFAULTS[position]
+        shortstop_tenure.exchange_main_and_sub(new, position, style)
+        return None if special_constraint_violations(new) else new
+
+    team_foreign_age_slots.adjust(
+        players, make_sub_rng=make_sub_rng, rebuild_pitcher=rebuild_pitcher,
+        rebuild_fielder=rebuild_fielder, exchange_domestic=exchange_domestic,
+        value=ability_numeric_value,
+    )
+
+
+def finalize_team_foreign_age_tail(players, ability_master):
+    """Final foreign/profile adjustments; reusable on the unchanged reference."""
+    adjust_team_foreign_relief_pitch_mix(
+        players, team_pitcher_role=team_pitcher_role,
+        pitch_movement=pitch_movement, make_sub_rng=make_sub_rng,
+    )
+    team_foreign_shortstop_power.adjust(
+        players, ability=ability, ability_numeric_value=ability_numeric_value,
+        make_sub_rng=make_sub_rng,
+    )
+    team_foreign_first_base_catching.adjust(
+        players, ability=ability, ability_numeric_value=ability_numeric_value,
+    )
+    team_foreign_outfield_fit.adjust_fielding(
+        players, ability=ability, ability_numeric_value=ability_numeric_value, make_sub_rng=make_sub_rng,
+    )
+    team_foreign_outfield_fit.adjust_baserunning(
+        players, ability_numeric_value=ability_numeric_value, make_sub_rng=make_sub_rng,
+    )
+    team_foreign_speed_stability.adjust(
+        players, ability_master.abilities, pitcher_speed_value=pitcher_speed_value,
+        ability_numeric_value=ability_numeric_value, conflicts=FOREIGN_PITCHER_SPECIAL_CONFLICTS,
+        is_special_allowed_for_player=is_special_allowed_for_player, aptitude_keys=PITCHER_APTITUDE_KEYS,
+    )
+    team_foreign_ability_fit.adjust(
+        players, ability=ability, ability_numeric_value=ability_numeric_value,
+        make_sub_rng=make_sub_rng, special_count_bounds=special_count_bounds,
+        is_countable_special=is_countable_special,
+    )
+    # 既存の能力・背番号・他選手に波及させず、名前と出身情報だけを調整。
+    team_foreign_origin_mix.adjust(
+        players,
+        base_weights=FOREIGN_ROUTE_NATIONALITY_WEIGHTS[team_foreign_origin_mix.ROUTE],
+        make_sub_rng=make_sub_rng,
+        draw_identity=lambda rng, seed, origin, names: draw_team_foreign_origin_identity(
+            rng, seed, origin, names, ability_master,
+        ),
+    )
+    team_total_pitch_count_fit.adjust(
+        players, make_sub_rng=make_sub_rng,
+        team_pitcher_role=team_pitcher_role, pitch_movement=pitch_movement,
+        breaking_by_name=BREAKING_BY_NAME, add_pitch=team_total_pitch_count_add,
+    )
+    team_role_stamina_fit.adjust(
+        players, make_sub_rng=make_sub_rng,
+        ability=ability, ability_numeric_value=ability_numeric_value,
+    )
+    team_starter_route_stamina_fit.adjust(
+        players, make_sub_rng=make_sub_rng,
+        ability=ability, ability_numeric_value=ability_numeric_value,
+    )
+    team_sub_position_fit.adjust(
+        players, make_sub_rng=make_sub_rng,
+        ability_numeric_value=ability_numeric_value,
+        special_constraint_violations=special_constraint_violations,
+    )
+    team_position_coverage_fit.adjust(
+        players, make_sub_rng=make_sub_rng,
+        ability_numeric_value=ability_numeric_value,
+        special_constraint_violations=special_constraint_violations,
+    )
+    team_presence_fit.adjust(
+        players, make_sub_rng=make_sub_rng,
+        ability_numeric_value=ability_numeric_value,
+        special_count_bounds=special_count_bounds,
+        is_countable_special=is_countable_special,
+        special_constraint_violations=special_constraint_violations,
+        team_pitcher_role=team_pitcher_role,
+        allowed_by_role={role: role_allowed_specials(ability_master, role)
+                         for role in ("投手", "野手")},
+    )
+    team_age_ability_fit.adjust(
+        players, make_sub_rng=make_sub_rng, ability=ability,
+        ability_numeric_value=ability_numeric_value, pitcher_speed_value=pitcher_speed_value,
+        set_pitcher_speed=set_pitcher_speed,
+    )
+
+
+def finalize_team_foreign_age_slots(players, ability_master):
+    """Isolate swaps from the pre-existing special-allocation tail.
+
+    Keep unaffected domestic cards byte-for-byte identical to the unmodified
+    generation, and preserve every prior presence holder. A failed validation
+    leaves the original selected roster intact.
+    """
+    reference = copy.deepcopy(players)
+    adjust_team_foreign_age_slots(players, ability_master)
+    if players == reference:
+        finalize_team_foreign_age_tail(players, ability_master)
+        return
+    domestic_swaps = {p["seed"] for p,q in zip(players,reference,strict=True)
+                      if p.get("roster_origin")=="domestic" and p["position"]!=q["position"]}
+    finalize_team_foreign_age_tail(reference, ability_master)
+    finalize_team_foreign_age_tail(players, ability_master)
+    for i,(p,q) in enumerate(zip(players,reference,strict=True)):
+        if p.get("roster_origin")=="domestic":
+            if p["seed"] in domestic_swaps:
+                # Preserve all prior domestic ability/trait data; only the
+                # approved existing main/secondary position exchange remains.
+                original=copy.deepcopy(q)
+                for key in ("position","position_style","sub_positions"):
+                    original[key]=p[key]
+                if special_constraint_violations(original):
+                    players[:]=reference
+                    return
+                players[i]=original
+            else:
+                players[i]=q
+            continue
+        presence="投手存在感" if p["role"]=="投手" else "野手存在感"
+        expected=presence in q["special_abilities"]
+        if (presence in p["special_abilities"]) != expected:
+            traits=[name for name in p["special_abilities"] if name!=presence]
+            if expected:
+                traits.append(presence)
+            lo,hi=special_count_bounds(p["category"],p["player_class"])
+            if not lo<=sum(is_countable_special(name) for name in traits)<=hi:
+                players[:]=reference
+                return
+            p["special_abilities"]=traits
+
 def generate_team(
     team_seed: int | None = None, team_name: str = "", master: MasterData | None = None,
     profile: TeamProfile | None = None, *, roster_version: str = "v1",
@@ -12215,81 +12400,8 @@ def generate_team(
                         result["players"], team_pitcher_role=team_pitcher_role,
                         make_sub_rng=make_sub_rng, draw_three_quarter=draw_team_three_quarter_form,
                     )
-                    adjust_team_foreign_relief_pitch_mix(
-                        result["players"], team_pitcher_role=team_pitcher_role,
-                        pitch_movement=pitch_movement, make_sub_rng=make_sub_rng,
-                    )
                     adjust_team_foreign_fielder_slots(result["players"], ability_master)
-                    team_foreign_shortstop_power.adjust(
-                        result["players"], ability=ability, ability_numeric_value=ability_numeric_value,
-                        make_sub_rng=make_sub_rng,
-                    )
-                    team_foreign_first_base_catching.adjust(
-                        result["players"], ability=ability, ability_numeric_value=ability_numeric_value,
-                    )
-                    team_foreign_outfield_fit.adjust_fielding(
-                        result["players"], ability=ability, ability_numeric_value=ability_numeric_value, make_sub_rng=make_sub_rng,
-                    )
-                    team_foreign_outfield_fit.adjust_baserunning(
-                        result["players"], ability_numeric_value=ability_numeric_value, make_sub_rng=make_sub_rng,
-                    )
-                    team_foreign_speed_stability.adjust(
-                        result["players"], ability_master.abilities, pitcher_speed_value=pitcher_speed_value,
-                        ability_numeric_value=ability_numeric_value, conflicts=FOREIGN_PITCHER_SPECIAL_CONFLICTS,
-                        is_special_allowed_for_player=is_special_allowed_for_player, aptitude_keys=PITCHER_APTITUDE_KEYS,
-                    )
-                    team_foreign_ability_fit.adjust(
-                        result["players"], ability=ability, ability_numeric_value=ability_numeric_value,
-                        make_sub_rng=make_sub_rng, special_count_bounds=special_count_bounds,
-                        is_countable_special=is_countable_special,
-                    )
-                    # 既存の能力・背番号・他選手に波及させず、名前と出身情報だけを調整。
-                    team_foreign_origin_mix.adjust(
-                        result["players"],
-                        base_weights=FOREIGN_ROUTE_NATIONALITY_WEIGHTS[team_foreign_origin_mix.ROUTE],
-                        make_sub_rng=make_sub_rng,
-                        draw_identity=lambda rng, seed, origin, names: draw_team_foreign_origin_identity(
-                            rng, seed, origin, names, ability_master,
-                        ),
-                    )
-                    team_total_pitch_count_fit.adjust(
-                        result["players"], make_sub_rng=make_sub_rng,
-                        team_pitcher_role=team_pitcher_role, pitch_movement=pitch_movement,
-                        breaking_by_name=BREAKING_BY_NAME, add_pitch=team_total_pitch_count_add,
-                    )
-                    team_role_stamina_fit.adjust(
-                        result["players"], make_sub_rng=make_sub_rng,
-                        ability=ability, ability_numeric_value=ability_numeric_value,
-                    )
-                    team_starter_route_stamina_fit.adjust(
-                        result["players"], make_sub_rng=make_sub_rng,
-                        ability=ability, ability_numeric_value=ability_numeric_value,
-                    )
-                    team_sub_position_fit.adjust(
-                        result["players"], make_sub_rng=make_sub_rng,
-                        ability_numeric_value=ability_numeric_value,
-                        special_constraint_violations=special_constraint_violations,
-                    )
-                    team_position_coverage_fit.adjust(
-                        result["players"], make_sub_rng=make_sub_rng,
-                        ability_numeric_value=ability_numeric_value,
-                        special_constraint_violations=special_constraint_violations,
-                    )
-                    team_presence_fit.adjust(
-                        result["players"], make_sub_rng=make_sub_rng,
-                        ability_numeric_value=ability_numeric_value,
-                        special_count_bounds=special_count_bounds,
-                        is_countable_special=is_countable_special,
-                        special_constraint_violations=special_constraint_violations,
-                        team_pitcher_role=team_pitcher_role,
-                        allowed_by_role={role: role_allowed_specials(ability_master, role)
-                                         for role in ("投手", "野手")},
-                    )
-                    team_age_ability_fit.adjust(
-                        result["players"], make_sub_rng=make_sub_rng, ability=ability,
-                        ability_numeric_value=ability_numeric_value, pitcher_speed_value=pitcher_speed_value,
-                        set_pitcher_speed=set_pitcher_speed,
-                    )
+                    finalize_team_foreign_age_slots(result["players"], ability_master)
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
