@@ -79,6 +79,7 @@ from generator import team_starter_route_stamina_fit
 from generator import team_sub_position_fit
 from generator import team_position_coverage_fit
 from generator import team_presence_fit
+from generator import team_age_ability_fit
 from generator import team_foreign_ability_fit
 from generator import team_foreign_fielder_age
 from generator import team_foreign_role_mix
@@ -12283,6 +12284,11 @@ def generate_team(
                         team_pitcher_role=team_pitcher_role,
                         allowed_by_role={role: role_allowed_specials(ability_master, role)
                                          for role in ("投手", "野手")},
+                    )
+                    team_age_ability_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng, ability=ability,
+                        ability_numeric_value=ability_numeric_value, pitcher_speed_value=pitcher_speed_value,
+                        set_pitcher_speed=set_pitcher_speed,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
