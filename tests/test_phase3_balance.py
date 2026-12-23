@@ -16,7 +16,7 @@ def make_master():
         {"name":"三振","target_role":"野手","group":"strikeout","kind":"red","power":"normal","weight":100},
         {"name":"速球中心","target_role":"投手","group":"pitch_policy","kind":"green","power":"normal","weight":100},
         {"name":"変化球中心","target_role":"投手","group":"pitch_policy","kind":"green","power":"normal","weight":100},
-        *[{"name":name,"target_role":"投手","group":name,"kind":"blue","power":"normal","weight":100} for name in app.RELIEF_REQUIRED_SPECIALS],
+        *[{"name":name,"target_role":"投手","group":name,"kind":"blue","power":"normal","weight":100} for name in sorted(app.RELIEF_INITIAL_DRAW_SPECIALS)],
         *[{"name":f"キャッチャー{r}","target_role":"野手","group":"キャッチャー","kind":"rank","power":"normal","weight":1} for r in app.RANKED_SPECIAL_RANKS],
         *[{"name":f"ノビ{r}","target_role":"投手","group":"ノビ","kind":"rank","power":"normal","weight":1} for r in app.RANKED_SPECIAL_RANKS],
     ]
@@ -45,11 +45,13 @@ def test_pitcher_relief_constraint_helpers():
     starter_only = {"starter_aptitude":"◎", "reliever_aptitude":"-", "closer_aptitude":"-"}
     reliever = {"starter_aptitude":"-", "reliever_aptitude":"○", "closer_aptitude":"-"}
     closer = {"starter_aptitude":"-", "reliever_aptitude":"-", "closer_aptitude":"◎"}
-    for name in ["火消し", "緊急登板○", "投手存在感", "回またぎ○"]:
+    for name in ["火消し", "緊急登板○", "回またぎ○"]:
         assert not app.is_special_allowed_for_player(name, "投手", "先発", pitcher_aptitudes=starter_only)
         assert app.is_special_allowed_for_player(name, "投手", "中継ぎ", pitcher_aptitudes=reliever)
     assert app.is_special_allowed_for_player("緊急登板○", "投手", "抑え", pitcher_aptitudes=closer)
     assert app.is_special_allowed_for_player("投手存在感", "投手", "抑え", pitcher_aptitudes=closer)
+    assert app.is_special_allowed_for_player("投手存在感", "投手", "先発", pitcher_aptitudes=starter_only)
+    assert not app.is_special_allowed_for_player("投手存在感", "投手", "先発", pitcher_aptitudes=starter_only, initial_draw=True)
 
 
 def test_catcher_context_multipliers_follow_main_and_sub_aptitude_strength():

@@ -78,6 +78,7 @@ from generator import team_role_stamina_fit
 from generator import team_starter_route_stamina_fit
 from generator import team_sub_position_fit
 from generator import team_position_coverage_fit
+from generator import team_presence_fit
 from generator import team_foreign_ability_fit
 from generator import team_foreign_fielder_age
 from generator import team_foreign_role_mix
@@ -1994,7 +1995,10 @@ POSITION_RESTRICTED_SPECIALS: dict[str, set[str]] = {
     "ホーム死守": {"捕手"},
     "ブロッキング": {"捕手"},
 }
-RELIEF_REQUIRED_SPECIALS: set[str] = {"火消し", "緊急登板○", "投手存在感", "回またぎ○"}
+RELIEF_REQUIRED_SPECIALS: set[str] = {"火消し", "緊急登板○", "回またぎ○"}
+# 2026実在の田中将は先発専任でも存在感を持つ。最初の抽選条件は維持し、
+# 球団確定後に既存の保有枠を振り替える段階でのみ先発専任も候補にする。
+RELIEF_INITIAL_DRAW_SPECIALS = RELIEF_REQUIRED_SPECIALS | {"投手存在感"}
 PITCHER_APTITUDE_ALLOWED = {"◎", "○"}
 CATCHER_CONTEXT_SPECIALS: set[str] = {"フレーミング○", "フレーミング◎", "ホーム死守", "ブロッキング"}
 STARTER_CONTEXT_SPECIALS: set[str] = {"尻上がり", "スロースターター", "立ち上がり○", "根性", "要所○", "投打躍動"}
@@ -2042,15 +2046,16 @@ def is_special_position_allowed(special_name: str, main_position: str | None, su
         return True if not required else main_position in required
     return True if not required else has_position_aptitude(main_position, sub_positions, required)
 
-def is_special_pitcher_aptitude_allowed(special_name: str, pitcher_aptitudes: dict[str, Any] | None = None) -> bool:
-    if special_name not in RELIEF_REQUIRED_SPECIALS:
+def is_special_pitcher_aptitude_allowed(special_name: str, pitcher_aptitudes: dict[str, Any] | None = None, *, initial_draw: bool = False) -> bool:
+    required = RELIEF_INITIAL_DRAW_SPECIALS if initial_draw else RELIEF_REQUIRED_SPECIALS
+    if special_name not in required:
         return True
     return has_pitcher_aptitude(pitcher_aptitudes, {"reliever_aptitude", "closer_aptitude"})
 
-def is_special_allowed_for_player(special_name: str, role: str, main_position: str | None, sub_positions: Any = None, pitcher_aptitudes: dict[str, Any] | None = None) -> bool:
+def is_special_allowed_for_player(special_name: str, role: str, main_position: str | None, sub_positions: Any = None, pitcher_aptitudes: dict[str, Any] | None = None, *, initial_draw: bool = False) -> bool:
     if role == "野手" and not is_special_position_allowed(special_name, main_position, sub_positions):
         return False
-    if role == "投手" and not is_special_pitcher_aptitude_allowed(special_name, pitcher_aptitudes):
+    if role == "投手" and not is_special_pitcher_aptitude_allowed(special_name, pitcher_aptitudes, initial_draw=initial_draw):
         return False
     return True
 
@@ -2192,7 +2197,7 @@ def special_context_multiplier(special_name: str, role: str, main_position: str 
     elif role == "投手":
         if special_name in STARTER_CONTEXT_SPECIALS:
             multiplier *= starter_context_multiplier(special_name, pitcher_aptitudes, abilities)
-        if special_name in RELIEF_REQUIRED_SPECIALS:
+        if special_name in RELIEF_INITIAL_DRAW_SPECIALS:
             multiplier *= relief_context_multiplier(special_name, pitcher_aptitudes, player_class, archetype, position_style, acquisition_role)
     return max(0.0, min(1.8, float(multiplier)))
 
@@ -2427,7 +2432,7 @@ def adjust_special_chance(row: dict[str, Any], base_chance: int, role: str, play
         breaking = {"キレ○", "奪三振", "緩急○", "変化球中心", "ナチュラルシュート", "真っスラ"}
         stamina_names = {"尻上がり", "回またぎ○", "要所○", "根性", "立ち上がり○"}
         real_pitcher_blue = {"球速安定", "奪三振", "リリース○", "逃げ球", "球持ち○", "内角攻め", "緩急○", "キレ○", "牽制○", "ナチュラルシュート", "ゴロピッチャー", "回またぎ○", "真っスラ"}
-        if not is_special_pitcher_aptitude_allowed(name, pitcher_aptitudes):
+        if not is_special_pitcher_aptitude_allowed(name, pitcher_aptitudes, initial_draw=True):
             return 0
         if category == "架空球団用":
             chance *= PITCHER_REALISTIC_SPECIAL_BOOSTS.get(name, 1.0)
@@ -2778,7 +2783,7 @@ def audit_special_selection(
     for name in selected:
         if name in seen:
             continue
-        if not is_special_allowed_for_player(name, role, position, sub_positions, pitcher_aptitudes):
+        if not is_special_allowed_for_player(name, role, position, sub_positions, pitcher_aptitudes, initial_draw=True):
             continue
         if role == "投手":
             control = ability_numeric_value(abilities, "コントロール")
@@ -2868,7 +2873,7 @@ def generate_specials(rng: random.Random, master: MasterData, role: str, player_
         if group and group in used_groups:
             continue
         name = row["name"]
-        if not is_special_allowed_for_player(name, role, position, sub_positions, pitcher_aptitudes):
+        if not is_special_allowed_for_player(name, role, position, sub_positions, pitcher_aptitudes, initial_draw=True):
             continue
         chance = adjust_special_chance(row, int(row.get("weight", 0) or 0), role, player_type, position, age, abilities, breaking_balls, category, player_class, archetype, position_style, development_stage, acquisition_role, weakness_profile, sub_positions, pitcher_aptitudes, apply_age_profile, pro_years, False)
         if name == "牽制○" and role == "投手" and category == "架空球団用" and apply_pro_year_profile:
@@ -9287,7 +9292,7 @@ def apply_fictional_pitcher_balance(player: dict[str, Any], seed: int, master: M
             "先発" if position == "先発" else "救援", control, stamina, protect_finisher=position == "抑え", speed=speed,
         )
     player["breaking_balls"] = fictional_young_breaking_balls(player["breaking_balls"], age)
-    is_allowed = lambda name: is_special_allowed_for_player(name, "投手", position, [], pitcher_aptitudes)  # noqa: E731
+    is_allowed = lambda name: is_special_allowed_for_player(name, "投手", position, [], pitcher_aptitudes, initial_draw=True)  # noqa: E731
     linked_values = {"球速": speed, "コントロール": control}
     special_args = (
         master, "投手", str(player.get("player_class", "")), list(player.get("special_abilities", [])),
@@ -9904,7 +9909,7 @@ def apply_draft_pitcher_balance(player: dict[str, Any], seed: int, master: Maste
     player["abilities"] = abilities
 
     player["breaking_balls"] = draft_pitcher_breaking_balls(rng, list(player.get("breaking_balls", [])), str(player.get("batting_throwing", "")), route)
-    is_allowed = lambda name: is_special_allowed_for_player(name, "投手", position, [], pitcher_aptitudes)  # noqa: E731
+    is_allowed = lambda name: is_special_allowed_for_player(name, "投手", position, [], pitcher_aptitudes, initial_draw=True)  # noqa: E731
     player["special_abilities"] = draft_adjust_specials(
         rng, master, "投手", route, str(player.get("player_class", "")), list(player.get("special_abilities", [])),
         {"球速": speed, "コントロール": control}, is_allowed,
@@ -12268,6 +12273,16 @@ def generate_team(
                         result["players"], make_sub_rng=make_sub_rng,
                         ability_numeric_value=ability_numeric_value,
                         special_constraint_violations=special_constraint_violations,
+                    )
+                    team_presence_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value,
+                        special_count_bounds=special_count_bounds,
+                        is_countable_special=is_countable_special,
+                        special_constraint_violations=special_constraint_violations,
+                        team_pitcher_role=team_pitcher_role,
+                        allowed_by_role={role: role_allowed_specials(ability_master, role)
+                                         for role in ("投手", "野手")},
                     )
                 return result
             except tenure_floor.TenureMinimumError:
