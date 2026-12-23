@@ -83,6 +83,7 @@ from generator import team_age_ability_fit
 from generator import team_foreign_ability_fit
 from generator import team_foreign_age_slots
 from generator import team_foreign_age_ability_fit
+from generator import draft_rookie_fit
 from generator import team_foreign_fielder_age
 from generator import team_foreign_role_mix
 from generator import team_foreign_origin_mix
@@ -1383,9 +1384,9 @@ FICTIONAL_BAT_SIDE_WEIGHTS = {
     "外野手": [("右打", 48), ("左打", 50), ("両打", 2)],
 }
 # ドラフト候補（実在のプロ1年目 2022〜2026）も同じ打席の決め方にする。
-# 左投げは投手29%、野手7%（一塁手・外野手のうち約19%）。
-DRAFT_PITCHER_LEFT_THROW_RATE = 0.295
-DRAFT_FIELDER_LEFT_THROW_RATE = 0.185
+# 左投げは投手28%、野手は一塁・外野の候補に約14%を配分する。
+DRAFT_PITCHER_LEFT_THROW_RATE = 0.28
+DRAFT_FIELDER_LEFT_THROW_RATE = 0.14
 
 
 def generate_fictional_batting_throwing(
@@ -1615,8 +1616,8 @@ def choose_foreign_age_for_class(rng: random.Random, player_class: str) -> int:
     return weighted_choice(rng, FOREIGN_PLAYER_CLASS_AGE_WEIGHTS.get(player_class, FOREIGN_PLAYER_CLASS_AGE_WEIGHTS["主力期待級"]))
 
 
-def choose_draft_source_type(rng: random.Random) -> str:
-    return weighted_choice(rng, DRAFT_SOURCE_WEIGHTS)
+def choose_draft_source_type(rng: random.Random, role: str = "") -> str:
+    return weighted_choice(rng, draft_rookie_fit.SOURCE_WEIGHTS.get(role, DRAFT_SOURCE_WEIGHTS))
 
 
 def age_for(rng: random.Random, category: str, draft_source_type: str = "") -> int:
@@ -4045,7 +4046,7 @@ PITCHER_APTITUDE_KEYS = ["starter_aptitude", "reliever_aptitude", "closer_aptitu
 PITCHER_APTITUDE_LABELS = {"starter_aptitude": "先発", "reliever_aptitude": "中継ぎ", "closer_aptitude": "抑え"}
 
 
-def choose_pitcher_aptitudes(rng: random.Random, category: str) -> dict[str, str]:
+def choose_pitcher_aptitudes(rng: random.Random, category: str, draft_source_type: str = "") -> dict[str, str]:
     patterns = [
         ({"starter_aptitude": "◎", "reliever_aptitude": "-", "closer_aptitude": "-"}, 27),
         ({"starter_aptitude": "◎", "reliever_aptitude": "○", "closer_aptitude": "-"}, 22),
@@ -4063,6 +4064,8 @@ def choose_pitcher_aptitudes(rng: random.Random, category: str) -> dict[str, str
             ({"starter_aptitude": starter, "reliever_aptitude": reliever, "closer_aptitude": closer}, weight)
             for (starter, reliever, closer), weight in FICTIONAL_PITCHER_APTITUDE_PATTERNS
         ]
+    if category == "ドラフト候補用" and draft_source_type:
+        patterns = draft_rookie_fit.aptitude_weights(patterns, draft_source_type)
     return weighted_choice(rng, patterns).copy()
 
 
@@ -9583,8 +9586,8 @@ DRAFT_PITCHER_STAMINA_MAPS = {
     "高卒": (37.5, 40.0, 0.42, 56), "大卒": (50.1, 51.0, 0.60, 70),
     "社会人": (52.5, 52.0, 0.60, 70), "その他": (50.8, 51.5, 0.60, 70),
 }
-# 変化球: 2球種の投手に3球種目を足す確率（高卒は3球種60%前後、全体は2球種28%前後）
-DRAFT_THIRD_PITCH_ADD_RATES = {"高卒": 0.40, "大卒": 0.35, "社会人": 0.15, "その他": 0.10}
+# 変化球: 2球種の投手に3球種目を足す確率（高卒は3球種をやや抑え、大卒・社会人は増やす）
+DRAFT_THIRD_PITCH_ADD_RATES = {"高卒": 0.28, "大卒": 0.55, "社会人": 0.45, "その他": 0.10}
 DRAFT_ADDED_PITCH_MOVEMENT_WEIGHTS = {
     "高卒": [(1, 50), (2, 42), (3, 8)],
     "その他": [(1, 30), (2, 45), (3, 25)],
@@ -9683,10 +9686,10 @@ DRAFT_TRAJECTORY_THRESHOLDS = (21.0, 50.0, 68.0)
 DRAFT_TRAJECTORY_ONE_MAX_POWER = 29
 # 高卒は実在で弾道1が0%、弾道4が10%（パワーのわりに弾道が高い）。
 DRAFT_TRAJECTORY_ROUTE_BONUS = {"高卒": 4.0}
-# サブポジの数の重み（0, 1, 2個）。実在は0個37%・1個15%・2個48%で、内野手は2つ持ちが普通。
+# サブポジの数の重み（0, 1, 2個）。2024〜26版の1年目は0個30%・1個15%・2個55%。
 DRAFT_SUB_POSITION_COUNT_WEIGHTS = {
-    "遊撃手": (10, 15, 75), "二塁手": (15, 20, 65), "三塁手": (15, 25, 60),
-    "一塁手": (35, 30, 35), "捕手": (60, 25, 15), "外野手": (60, 25, 15),
+    "遊撃手": (10, 15, 75), "二塁手": (10, 15, 75), "三塁手": (8, 20, 72),
+    "一塁手": (17, 20, 63), "捕手": (54, 16, 30), "外野手": (69, 13, 18),
 }
 
 
@@ -9888,6 +9891,17 @@ def draft_ranked_specials(
     return result
 
 
+def apply_draft_rookie_special_fit(player, seed, master, abilities, is_allowed):
+    role = player["role"]
+    allowed_names = role_allowed_specials(master, role)
+    group_of = {str(row["name"]): str(row.get("group", "")) for row in master.abilities}
+    player["special_abilities"] = draft_rookie_fit.specials(
+        player, abilities, player["special_abilities"], make_sub_rng(seed, draft_rookie_fit.SALT + ":specials"),
+        countable=is_countable_special, bounds=special_count_bounds("ドラフト候補用", player["player_class"]),
+        set_special=fictional_set_special, allowed=lambda name: name in allowed_names and is_allowed(name), group_of=group_of,
+    )
+
+
 def apply_draft_pitcher_balance(player: dict[str, Any], seed: int, master: MasterData) -> dict[str, Any]:
     """ドラフト候補の投手を、実在のプロ1年目の投手の傾向に合わせて部分的に直す。"""
     rng = make_sub_rng(seed, DRAFT_PITCHER_BALANCE_NAMESPACE)
@@ -9909,6 +9923,9 @@ def apply_draft_pitcher_balance(player: dict[str, Any], seed: int, master: Maste
     stamina_mean, stamina_target, stamina_scale, stamina_cap = DRAFT_PITCHER_STAMINA_MAPS[route]
     stamina = draft_map_value(float(ability_numeric_value(abilities, "スタミナ") or 45), stamina_mean, stamina_target, stamina_scale)
     stamina = clamp(round(compress_tail(stamina, stamina_cap - 8, 0.5, upper=True)), 15, stamina_cap)
+    speed, control, stamina = draft_rookie_fit.pitcher_values(
+        player, speed, control, stamina, make_sub_rng(seed, draft_rookie_fit.SALT + ":pitcher_values"),
+    )
     set_pitcher_speed(abilities, speed)
     abilities["コントロール"] = ability(control)
     abilities["スタミナ"] = ability(stamina)
@@ -9916,6 +9933,11 @@ def apply_draft_pitcher_balance(player: dict[str, Any], seed: int, master: Maste
     player["abilities"] = abilities
 
     player["breaking_balls"] = draft_pitcher_breaking_balls(rng, list(player.get("breaking_balls", [])), str(player.get("batting_throwing", "")), route)
+    player["breaking_balls"] = draft_rookie_fit.repertoire(
+        player, player["breaking_balls"], make_sub_rng(seed, draft_rookie_fit.SALT + ":repertoire"),
+        master=BREAKING_BY_NAME, allowed=allowed_pitch_names_for_generation, make_ball=make_breaking_ball,
+        movement=pitch_movement, weighted_choice=weighted_choice, enforce=enforce_second_pitch_movement_order,
+    )
     is_allowed = lambda name: is_special_allowed_for_player(name, "投手", position, [], pitcher_aptitudes, initial_draw=True)  # noqa: E731
     player["special_abilities"] = draft_adjust_specials(
         rng, master, "投手", route, str(player.get("player_class", "")), list(player.get("special_abilities", [])),
@@ -9925,6 +9947,7 @@ def apply_draft_pitcher_balance(player: dict[str, Any], seed: int, master: Maste
         seed, master, player, player["special_abilities"], is_allowed, abilities, part=DRAFT_ABILITY_SPECIAL_LINK_PART,
         category="ドラフト候補用", namespace=DRAFT_ABILITY_SPECIAL_LINK_NAMESPACE,
     )
+    apply_draft_rookie_special_fit(player, seed, master, abilities, is_allowed)
     if DRAFT_RANK_REDRAW:
         abilities["ranked_specials"] = draft_ranked_specials(
             seed, master, "投手", dict(abilities.get("ranked_specials", {}) or {}),
@@ -9988,6 +10011,7 @@ def apply_draft_fielder_balance(player: dict[str, Any], seed: int, master: Maste
     player_class = str(player.get("player_class", ""))
     batting_throwing = str(player.get("batting_throwing", ""))
     abilities = draft_fielder_abilities(rng, dict(player.get("abilities", {})), position, route, player_class)
+    draft_rookie_fit.fielder_values(player, abilities, ability, make_sub_rng(seed, draft_rookie_fit.SALT + ":fielder_values"))
     sub_positions = draft_fielder_sub_positions(rng, position, batting_throwing)
     player["sub_positions"] = sub_positions
     values = {key: float(abilities[key]["value"]) for key in FICTIONAL_FIELDER_ABILITY_KEYS}
@@ -9999,6 +10023,7 @@ def apply_draft_fielder_balance(player: dict[str, Any], seed: int, master: Maste
         seed, master, player, player["special_abilities"], is_allowed, abilities, part=DRAFT_ABILITY_SPECIAL_LINK_PART,
         category="ドラフト候補用", namespace=DRAFT_ABILITY_SPECIAL_LINK_NAMESPACE,
     )
+    apply_draft_rookie_special_fit(player, seed, master, abilities, is_allowed)
     # サブポジを付け替えたので、キャッチャーのランク特能を捕手適性の有無に合わせる。
     ranked = dict(abilities.get("ranked_specials", {}) or {})
     can_catch = has_position_aptitude(position, sub_positions, {"捕手"})
@@ -10044,7 +10069,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
     forced_slot = team_fielder_slot if team_fielder_slot is not None else team_pitcher_slot
     seed = seed if seed is not None else random.SystemRandom().randrange(SEED_MAX)
     rng = random.Random(seed)
-    draft_source_type = choose_draft_source_type(rng) if category == "ドラフト候補用" else ""
+    draft_source_type = choose_draft_source_type(rng, role) if category == "ドラフト候補用" else ""
     if category == "助っ人外国人用":
         foreign_context = generate_foreign_context(seed, role, team_fielder_fit=team_foreign_fielder_fit)
         age = int(foreign_context["age"])
@@ -10090,7 +10115,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
     development_stage = choose_development_stage(rng, model_category, age, player_class, draft_source_type)
     pitcher_aptitudes: dict[str, str] = {}
     if role == "投手":
-        pitcher_aptitudes = choose_pitcher_aptitudes(rng, model_category)
+        pitcher_aptitudes = choose_pitcher_aptitudes(rng, model_category, draft_source_type)
         position = primary_pitcher_role(pitcher_aptitudes)
         if model_category == "架空球団用" and position == "抑え" and make_sub_rng(seed, "fictional_closer_position_v1").random() >= FICTIONAL_CLOSER_POSITION_RATE:
             position = "中継ぎ"
@@ -10100,7 +10125,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
         elif model_category == "架空球団用":
             position_weights = FICTIONAL_FIELDER_POSITION_WEIGHTS
         elif model_category == "ドラフト候補用":
-            position_weights = DRAFT_FIELDER_POSITION_WEIGHTS
+            position_weights = draft_rookie_fit.FIELDER_POSITIONS.get(draft_source_type, DRAFT_FIELDER_POSITION_WEIGHTS)
         else:
             position_weights = [("捕手", 12), ("一塁手", 14), ("二塁手", 14), ("三塁手", 14), ("遊撃手", 16), ("外野手", 30)]
         position = weighted_choice(rng, position_weights)
