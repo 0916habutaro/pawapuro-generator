@@ -82,6 +82,7 @@ from generator import team_presence_fit
 from generator import team_age_ability_fit
 from generator import team_foreign_ability_fit
 from generator import team_foreign_age_slots
+from generator import team_foreign_age_ability_fit
 from generator import team_foreign_fielder_age
 from generator import team_foreign_role_mix
 from generator import team_foreign_origin_mix
@@ -12402,6 +12403,11 @@ def generate_team(
                     )
                     adjust_team_foreign_fielder_slots(result["players"], ability_master)
                     finalize_team_foreign_age_slots(result["players"], ability_master)
+                    team_foreign_age_ability_fit.adjust(
+                        result["players"], ability=ability, ability_numeric_value=ability_numeric_value,
+                        make_sub_rng=make_sub_rng, team_pitcher_role=team_pitcher_role,
+                        pitch_movement=pitch_movement, breaking_by_name=BREAKING_BY_NAME,
+                    )
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
