@@ -10012,6 +10012,8 @@ def apply_draft_fielder_balance(player: dict[str, Any], seed: int, master: Maste
     batting_throwing = str(player.get("batting_throwing", ""))
     abilities = draft_fielder_abilities(rng, dict(player.get("abilities", {})), position, route, player_class)
     draft_rookie_fit.fielder_values(player, abilities, ability, make_sub_rng(seed, draft_rookie_fit.SALT + ":fielder_values"))
+    draft_rookie_fit.high_school_position_values(player, abilities, ability, make_sub_rng(seed, draft_rookie_fit.SALT + ":hs_position_values"))
+    draft_rookie_fit.rookie_position_batting(player, abilities, ability, make_sub_rng(seed, draft_rookie_fit.SALT + ":position_batting"))
     sub_positions = draft_fielder_sub_positions(rng, position, batting_throwing)
     player["sub_positions"] = sub_positions
     values = {key: float(abilities[key]["value"]) for key in FICTIONAL_FIELDER_ABILITY_KEYS}

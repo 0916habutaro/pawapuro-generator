@@ -52,3 +52,48 @@ def test_weakness_and_development_candidate_not_overwritten():
     old=deepcopy(a)
     fit.fielder_values(p,a,app.ability,app.make_sub_rng(1,"test"))
     assert a==old
+
+
+def test_high_school_position_values_preserve_weakness_and_scope():
+    values = {"走力": app.ability(48), "肩力": app.ability(80),
+              "守備力": app.ability(48), "捕球": app.ability(44),
+              "パワー": app.ability(40)}
+    player = {"entry_route": "高卒", "player_class": "上位候補", "position": "遊撃手"}
+    changed = 0
+    for seed in range(50):
+        a = deepcopy(values)
+        fit.high_school_position_values(player, a, app.ability, app.make_sub_rng(seed, "hs_test"))
+        assert 48 <= a["走力"]["value"] <= 53
+        assert 45 <= a["守備力"]["value"] <= 48
+        assert a["パワー"] == values["パワー"]
+        changed += a["走力"] != values["走力"]
+        a = deepcopy(values)
+        fit.high_school_position_values(dict(player, weakness_profile="低走力"), a, app.ability, app.make_sub_rng(seed, "hs_test"))
+        assert a["走力"] == values["走力"]
+        for other in (dict(player, entry_route="大卒"), dict(player, player_class="育成候補"),
+                      dict(player, position="一塁手")):
+            a = deepcopy(values)
+            fit.high_school_position_values(other, a, app.ability, app.make_sub_rng(seed, "hs_test"))
+            assert a == values
+    assert changed > 30
+
+
+def test_position_batting_residuals_are_scoped_and_keep_weakness():
+    values = {"パワー": app.ability(50), "ミート": app.ability(30),
+              "肩力": app.ability(64), "弾道": 3}
+    for seed in range(40):
+        p = {"entry_route": "大卒", "player_class": "上位候補", "position": "外野手"}
+        a = deepcopy(values)
+        fit.rookie_position_batting(p, a, app.ability, app.make_sub_rng(seed, "bat"))
+        assert 50 <= a["パワー"]["value"] <= 57
+        assert a["ミート"] == values["ミート"]
+        a = deepcopy(values)
+        fit.rookie_position_batting(dict(p, weakness_profile="低パワー"), a, app.ability, app.make_sub_rng(seed, "bat"))
+        assert a["パワー"] == values["パワー"]
+        a = deepcopy(values)
+        fit.rookie_position_batting(dict(p, entry_route="社会人"), a, app.ability, app.make_sub_rng(seed, "bat"))
+        assert a == values
+        a = deepcopy(values)
+        fit.rookie_position_batting(dict(p, entry_route="高卒", position="捕手"), a, app.ability, app.make_sub_rng(seed, "bat"))
+        assert 43 <= a["パワー"]["value"] <= 50
+        assert a["弾道"] in (2, 3)

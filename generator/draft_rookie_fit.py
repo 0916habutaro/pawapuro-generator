@@ -77,6 +77,73 @@ def fielder_values(player, abilities, ability, rng):
         change("パワー",lambda v:v-rng.randint(2,5))
 
 
+def high_school_position_values(player, abilities, ability, rng):
+    """Refine the signed high-school fielder distributions after slot allocation.
+
+    Recent rookie cards and the five-year sensitivity both suggest that the
+    catcher/shortstop running deficit is positional, not a route-wide deficit.
+    Keep the tails possible and do not overwrite a selected weakness.
+    """
+    if player.get("entry_route") != "高卒" or player.get("player_class") == "育成候補":
+        return
+    pos = player.get("position")
+    weak = player.get("weakness_profile")
+    def shift(key, low, high, chance, delta, floor=1, ceiling=100):
+        v = abilities[key]["value"]
+        if low <= v <= high and rng.random() < chance:
+            abilities[key] = ability(max(floor, min(ceiling, v + rng.randint(*delta))))
+    if pos == "捕手":
+        if weak != "低走力":
+            shift("走力", 25, 65, .90, (4, 6))
+        shift("肩力", 78, 100, .72, (-4, -2))
+    elif pos == "遊撃手":
+        if weak != "低走力":
+            shift("走力", 40, 72, .86, (3, 5))
+        shift("肩力", 72, 100, .72, (-4, -2))
+        # The prior model's position-specific lower tail was too narrow.
+        v = abilities["守備力"]["value"]
+        if v <= 43:
+            shift("守備力", 38, 43, .90, (-10, -2), floor=29)
+        elif v <= 50:
+            shift("守備力", 44, 50, .64, (-3, 0), floor=29)
+        else:
+            shift("守備力", 51, 100, .80, (-4, -2), floor=29)
+        shift("捕球", 39, 100, .80, (-4, -2))
+    elif pos == "外野手":
+        # Only trim the upper tail: the recent sample is just five cards.
+        shift("守備力", 45, 100, .65, (-4, -2))
+
+
+def rookie_position_batting(player, abilities, ability, rng):
+    """Position-specific batting residuals, with a separate RNG stream."""
+    if player.get("player_class") == "育成候補":
+        return
+    route, pos = player.get("entry_route"), player.get("position")
+    weak, archetype = player.get("weakness_profile"), player.get("archetype")
+    power = abilities["パワー"]["value"]
+    if route == "高卒" and pos == "捕手":
+        if weak != "低パワー" and archetype != "長打" and power >= 40 and rng.random() < .86:
+            power = max(34, power - rng.randint(4, 7))
+            abilities["パワー"] = ability(power)
+        if weak != "低ミート" and 24 <= abilities["ミート"]["value"] <= 35 and rng.random() < .65:
+            abilities["ミート"] = ability(abilities["ミート"]["value"] + rng.randint(1, 2))
+        if archetype != "長打" and power < 55 and abilities["弾道"] == 4 and rng.random() < .85:
+            abilities["弾道"] = 3
+        if archetype != "長打" and power < 49 and abilities["弾道"] == 3 and rng.random() < .60:
+            abilities["弾道"] = 2
+    elif route == "大卒" and pos == "外野手":
+        if weak != "低パワー" and power <= 64 and rng.random() < .90:
+            power = min(70, power + rng.randint(4, 7))
+            abilities["パワー"] = ability(power)
+            if abilities["弾道"] == 1 and power > 29:
+                abilities["弾道"] = 2
+            if abilities["弾道"] == 2 and power >= 52 and rng.random() < .28:
+                abilities["弾道"] = 3
+        arm = abilities["肩力"]["value"]
+        if weak != "送球不安" and 50 <= arm <= 75 and rng.random() < .78:
+            abilities["肩力"] = ability(arm + rng.randint(2, 4))
+
+
 def repertoire(player, balls, rng, *, master, allowed, make_ball, movement, weighted_choice, enforce):
     """Redistribute rather than add a fourth visible pitch."""
     balls=[dict(b) for b in balls]
