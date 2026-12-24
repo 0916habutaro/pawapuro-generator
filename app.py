@@ -89,6 +89,7 @@ from generator import team_foreign_fielder_age
 from generator import team_foreign_role_mix
 from generator import team_foreign_origin_mix
 from generator import team_foreign_origin_tenure_fit
+from generator import team_foreign_age_tenure_fit
 from generator import team_foreign_shortstop_power
 from generator import team_foreign_fielder_slots
 from generator import team_foreign_first_base_catching
@@ -12451,6 +12452,11 @@ def generate_team(
                         draw_identity=lambda rng, seed, origin, names: draw_team_foreign_origin_identity(
                             rng, seed, origin, names, ability_master,
                         ),
+                    )
+                    team_foreign_age_tenure_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng, ability=ability,
+                        ability_numeric_value=ability_numeric_value,
+                        pitcher_speed_value=pitcher_speed_value, set_pitcher_speed=set_pitcher_speed,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
