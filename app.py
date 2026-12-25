@@ -104,6 +104,7 @@ from generator import team_blue_senior_defense_fit
 from generator import team_blue_senior_outfield_fit
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
+from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
 from generator import team_foreign_shortstop_power
 from generator import team_foreign_fielder_slots
 from generator import team_foreign_first_base_catching
@@ -3822,10 +3823,12 @@ def apply_fictional_position_profile_guards(
         minimums = {key: value - (2 if key in {"守備力", "捕球"} else 1) for key, value in minimums.items()}
     run_before = values["走力"]
     arm_before = values["肩力"]
+    fielding_before = values["守備力"]
     for key, minimum in minimums.items():
         values[key] = max(values[key], minimum)
     senior_of_speed_fit.observe_guard(run_before, values["走力"])
     senior_of_arm_fit.observe_guard(arm_before, values["肩力"])
+    senior_of_fielding_fit.observe_guard(fielding_before, values["守備力"])
 
 
 def apply_second_adjustment_fielder_distribution_guards(
@@ -9581,6 +9584,10 @@ def apply_fictional_fielder_balance(
     if senior_arm_plan is not None:
         senior_arm_plan.balance_arm = int(arm)
         senior_arm_plan.throwing_rank = abilities["ranked_specials"].get("送球")
+    senior_field_plan = senior_of_fielding_fit.proposal(player) if team_mode else None
+    if senior_field_plan is not None:
+        senior_field_plan.balance_before = int(ability_numeric_value(old_abilities, "守備力") or 0)
+        senior_field_plan.balance_after = int(ability_numeric_value(abilities, "守備力") or 0)
     if team_mode:
         veteran_catcher_fielding_fit.remember(player, old_abilities, abilities, ability_numeric_value=ability_numeric_value)
     player["abilities"] = abilities
@@ -10268,6 +10275,11 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
             and position == "外野手" and age >= 40 and career_history.get("pro_years", 0) >= 16
         ) else None
         senior_arm_token = senior_of_arm_fit.guard_capture.set(senior_arm_guard)
+        senior_fielding_guard = [] if (
+            senior_of_fielding_fit.draws.get() is not None and model_category == "架空球団用"
+            and position == "外野手" and age >= 37 and career_history.get("pro_years", 0) >= 16
+        ) else None
+        senior_fielding_token = senior_of_fielding_fit.guard_capture.set(senior_fielding_guard)
         try:
             abilities = generate_fielder_abilities(
                 physique_ability_rng, age, position, player_type, model_category, position_style, roster_tier,
@@ -10277,6 +10289,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
                 physique_z_height=effect_z_height, physique_z_build=effect_z_build,
             )
         finally:
+            senior_of_fielding_fit.guard_capture.reset(senior_fielding_token)
             senior_of_arm_fit.guard_capture.reset(senior_arm_token)
             senior_of_speed_fit.guard_capture.reset(senior_of_token)
         baseline_abilities = generate_fielder_abilities(
@@ -10419,6 +10432,7 @@ def generate_player(role: str, category: str, master: MasterData, seed: int | No
         if team_mode:
             senior_of_speed_fit.remember(player, senior_of_guard)
             senior_of_arm_fit.remember(player, senior_arm_guard)
+            senior_of_fielding_fit.remember(player, senior_fielding_guard)
         apply_fictional_fielder_balance(player, seed, master, team_mode=team_mode)
     elif role == "投手" and model_category == "ドラフト候補用":
         apply_draft_pitcher_balance(player, seed, master)
@@ -12394,6 +12408,7 @@ def generate_team(
     running_token = low_speed_baserunning_fit.draws.set({} if roster_version == "v1" else None)
     senior_of_token = senior_of_speed_fit.draws.set({} if roster_version == "v1" else None)
     senior_arm_token = senior_of_arm_fit.draws.set({} if roster_version == "v1" else None)
+    senior_fielding_token = senior_of_fielding_fit.draws.set({} if roster_version == "v1" else None)
     try:
         for attempt in range(8):
             captured = veteran_catcher_fielding_fit.draws.get()
@@ -12408,6 +12423,9 @@ def generate_team(
             senior_arm_draws = senior_of_arm_fit.draws.get()
             if senior_arm_draws is not None:
                 senior_arm_draws.clear()
+            senior_fielding_draws = senior_of_fielding_fit.draws.get()
+            if senior_fielding_draws is not None:
+                senior_fielding_draws.clear()
             try:
                 result = _generate_team_once(team_seed, team_name, master, profile, roster_version, attempt)
                 if roster_version == "v1":
@@ -12615,11 +12633,15 @@ def generate_team(
                         result["players"], ability_numeric_value=ability_numeric_value, ability=ability,
                         shifted_rank=shifted_rank,
                     )
+                    senior_of_fielding_fit.finalize(
+                        result["players"], ability_numeric_value=ability_numeric_value, ability=ability,
+                    )
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
                     raise
     finally:
+        senior_of_fielding_fit.draws.reset(senior_fielding_token)
         senior_of_arm_fit.draws.reset(senior_arm_token)
         senior_of_speed_fit.draws.reset(senior_of_token)
         low_speed_baserunning_fit.draws.reset(running_token)
