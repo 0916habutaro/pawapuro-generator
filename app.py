@@ -97,6 +97,7 @@ from generator import team_blue_young_fit
 from generator import team_blue_rookie_mature_fit
 from generator import team_blue_mature_starter_fit
 from generator import team_blue_mid_relief_fit
+from generator import team_blue_foreign_rookie_fit
 from generator import team_foreign_shortstop_power
 from generator import team_foreign_fielder_slots
 from generator import team_foreign_first_base_catching
@@ -12513,6 +12514,14 @@ def generate_team(
                         special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
                         is_special_allowed_for_player=is_special_allowed_for_player,
                         special_rivals=fictional_special_rivals, conflicts=FICTIONAL_SPECIAL_CONFLICTS,
+                        aptitude_keys=PITCHER_APTITUDE_KEYS,
+                    )
+                    team_blue_foreign_rookie_fit.adjust(
+                        result["players"], ability_master.abilities, make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, pitch_movement=pitch_movement,
+                        special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
+                        is_special_allowed_for_player=is_special_allowed_for_player,
+                        special_rivals=fictional_special_rivals, conflicts=FOREIGN_PITCHER_SPECIAL_CONFLICTS,
                         aptitude_keys=PITCHER_APTITUDE_KEYS,
                     )
                 return result
