@@ -52,6 +52,22 @@ def corrected_fielding(p, plan, fielding):
     return min(fielding, max(40, fielding - reduction))
 
 
+def corrected_transform_fielding(p, plan, fielding_before_floor_fit, fielding):
+    """Release only the residual increase in the age-blind statistical transform.
+
+    The existing floor fit remains independent. Conservatively credit the
+    earlier age correction against the transform as well, so the second fit
+    never subtracts an increase that has already disappeared.
+    """
+    if (p.get("archetype") == "守備" or "守備職人" in p["special_abilities"]
+            or plan.before >= 60 or fielding < 50 or not plan.balance_before):
+        return fielding
+    transform_uplift = max(0, plan.balance_after - plan.balance_before)
+    earlier_drop = max(0, plan.balance_after - fielding_before_floor_fit)
+    remaining = max(0, transform_uplift - earlier_drop)
+    return min(fielding, max(45, fielding - min(remaining, 4)))
+
+
 def finalize(players, *, ability_numeric_value, ability):
     for p in players:
         plan = proposal(p)
@@ -61,6 +77,7 @@ def finalize(players, *, ability_numeric_value, ability):
         old = ability_numeric_value(a, "守備力")
         if old is None:
             continue
-        new = corrected_fielding(p, plan, old)
+        floor_adjusted = corrected_fielding(p, plan, old)
+        new = corrected_transform_fielding(p, plan, old, floor_adjusted)
         if new < old:
             a["守備力"] = ability(new)
