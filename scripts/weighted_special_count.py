@@ -53,3 +53,20 @@ def generated_counts(player: Mapping) -> dict[str, float]:
     normal = ta.special_counts(n for n in traits if not n.endswith("キラー"))
     ranks = (player.get("abilities") or {}).get("ranked_specials") or {}
     return weighted_counts(normal["n_blue"], normal["n_red"], ranks)
+
+def comparable_generated_counts(player: Mapping) -> dict[str, float]:
+    """投手の送球は実在カードで未観測。全ランク集計と比較可能分を併記。"""
+    full = generated_counts(player)
+    ranks = (player.get("abilities") or {}).get("ranked_specials") or {}
+    comparable_ranks = (
+        {family: rank for family, rank in ranks.items() if family != "送球"}
+        if player.get("role") == "投手" else ranks
+    )
+    comparable = weighted_counts(full["normal_blue"], full["normal_red"], comparable_ranks)
+    return {
+        **comparable,
+        "unobserved_blue": full["rank_blue"] - comparable["rank_blue"],
+        "unobserved_red": full["rank_red"] - comparable["rank_red"],
+        "full_weighted_blue": full["weighted_blue"],
+        "full_weighted_red": full["weighted_red"],
+    }

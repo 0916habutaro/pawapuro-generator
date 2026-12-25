@@ -1,4 +1,4 @@
-from scripts.weighted_special_count import generated_counts, rank_counts, weighted_counts
+from scripts.weighted_special_count import comparable_generated_counts, generated_counts, rank_counts, weighted_counts
 import pytest
 
 
@@ -33,3 +33,14 @@ def test_generated_archive_preserves_half_counts(tmp_path):
     result = generated(path)
     assert result.iloc[0]["weighted_blue"] == .5
     assert result.iloc[0]["weighted_red"] == 1.5
+
+def test_pitcher_throwing_rank_is_counted_but_not_compared():
+    p = {"role": "投手", "special_abilities": ["四球"],
+         "abilities": {"ranked_specials": {"送球": "送球E", "ノビ": "ノビC"}}}
+    assert generated_counts(p)["weighted_red"] == 1.5
+    count = comparable_generated_counts(p)
+    assert count["weighted_red"] == 1
+    assert count["full_weighted_red"] == 1.5
+    assert count["unobserved_red"] == .5
+    p["role"] = "野手"
+    assert comparable_generated_counts(p)["weighted_red"] == 1.5

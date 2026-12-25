@@ -27,7 +27,7 @@ sys.path.insert(0, str(APP_DIR / "scripts"))
 
 import build_real_team_reference as ref
 from generator import team_analysis as ta
-from weighted_special_count import generated_counts, weighted_counts
+from weighted_special_count import comparable_generated_counts, weighted_counts
 
 COUNT_COLUMNS = ["normal_blue", "normal_red", "rank_blue", "rank_red",
                  "weighted_blue", "weighted_red"]
@@ -93,7 +93,7 @@ def generated(path):
                 rows.append(dict(team=team["team"], name=p["name"], role=role, pos=pos,
                                  foreign=p["roster_origin"] == "foreign_import",
                                  years=p.get("npb_years"), age=p.get("age"),
-                                 **generated_counts(p)))
+                                 **comparable_generated_counts(p)))
     return pd.DataFrame(rows)
 
 
@@ -127,6 +127,9 @@ def summarize(real, gen):
             row[f"{label}_n"] = len(q)
             for col in COUNT_COLUMNS:
                 row[f"{label}_{col}"] = q[col].mean()
+            if label == "gen":
+                for col in ("unobserved_blue", "unobserved_red", "full_weighted_blue", "full_weighted_red"):
+                    row[f"{label}_{col}"] = q[col].mean()
             for color in ("blue", "red"):
                 a = q[f"weighted_{color}"]
                 row[f"{label}_{color}_min"] = a.min()
