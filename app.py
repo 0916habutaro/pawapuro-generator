@@ -102,6 +102,7 @@ from generator import team_blue_college_second_base_fit
 from generator import team_blue_senior_escape_fit
 from generator import team_blue_senior_defense_fit
 from generator import team_blue_senior_outfield_fit
+from generator import team_weighted_special_fit
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
 from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
@@ -12635,6 +12636,13 @@ def generate_team(
                     )
                     senior_of_fielding_fit.finalize(
                         result["players"], ability_numeric_value=ability_numeric_value, ability=ability,
+                    )
+                    team_weighted_special_fit.adjust(
+                        result["players"], ability_master.abilities, make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, special_count_bounds=special_count_bounds,
+                        is_countable_special=is_countable_special, is_special_allowed_for_player=is_special_allowed_for_player,
+                        special_rivals=fictional_special_rivals, conflicts=FICTIONAL_SPECIAL_CONFLICTS,
+                        aptitude_keys=PITCHER_APTITUDE_KEYS,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
