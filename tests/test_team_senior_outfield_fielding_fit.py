@@ -66,3 +66,35 @@ def test_capture_first_guard_and_scope():
     finally:
         fit.guard_capture.reset(ct);fit.draws.reset(tok)
     assert fit.proposal(p) is None
+
+
+@pytest.mark.parametrize("raw,guard,pre,post,original,after_floor,expected", [
+    (53,54,54,59,59,59,55),
+    (50,54,54,57,57,57,54),
+    (49,54,54,58,52,52,52),  # previous age reduction already consumed it
+    (47,57,57,61,61,51,47),  # guard release and statistical gain separate
+    (47,57,57,61,57,50,50),  # already removed by age correction
+    (55,55,55,55,55,55,55),  # no actual transform rise
+    (60,60,60,66,62,62,62),  # genuine high pre-guard defense
+    (48,54,54,60,60,49,49),  # already low after floor release
+])
+def test_transform_only_remaining_uplift(raw,guard,pre,post,original,after_floor,expected):
+    p=player()
+    assert fit.corrected_transform_fielding(p,fit.Plan(raw,guard,pre,post),
+        original,after_floor)==expected
+
+
+def test_transform_preserves_defensive_specialists():
+    plan=fit.Plan(52,57,57,63)
+    assert fit.corrected_transform_fielding(player(archetype="守備"),plan,63,63)==63
+    assert fit.corrected_transform_fielding(player(special_abilities=["守備職人"]),plan,63,63)==63
+
+
+def test_combined_fit_only_changes_fielding():
+    p=player()
+    p["abilities"]["守備力"]=app.ability(61)
+    want=deepcopy(p)
+    # Original floor correction 10; separate transform correction 4.
+    want["abilities"]["守備力"]=app.ability(47)
+    apply(p,fit.Plan(47,57,57,61))
+    assert p==want
