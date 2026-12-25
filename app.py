@@ -92,6 +92,7 @@ from generator import team_foreign_origin_tenure_fit
 from generator import team_foreign_age_tenure_fit
 from generator import team_blue_count_fit
 from generator import team_blue_tail_fit
+from generator import team_blue_high_tail_fit
 from generator import team_foreign_shortstop_power
 from generator import team_foreign_fielder_slots
 from generator import team_foreign_first_base_catching
@@ -12474,6 +12475,11 @@ def generate_team(
                         ability_numeric_value=ability_numeric_value, special_count_bounds=special_count_bounds,
                         is_countable_special=is_countable_special, is_special_allowed_for_player=is_special_allowed_for_player,
                         special_rivals=fictional_special_rivals, conflicts=FICTIONAL_SPECIAL_CONFLICTS,
+                    )
+                    team_blue_high_tail_fit.adjust(
+                        result["players"], ability_master.abilities, make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, pitch_movement=pitch_movement,
+                        special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
                     )
                 return result
             except tenure_floor.TenureMinimumError:
