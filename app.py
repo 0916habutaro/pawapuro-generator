@@ -122,6 +122,7 @@ from generator import team_mature_catcher_chance_fit
 from generator import team_mature_catcher_recovery_fit
 from generator import team_mature_catcher_defense_fit
 from generator import team_mature_catcher_capture_fit
+from generator import team_senior_catcher_class_fit
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
 from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
@@ -12417,6 +12418,25 @@ def finalize_team_foreign_age_slots(players, ability_master):
                 return
             p["special_abilities"]=traits
 
+def adjust_team_senior_catcher_class(players, master, profile, diagnostics=None):
+    """Redraw only the target catcher's native class profile."""
+    def redraw(p, label, profile_seed):
+        if p["entry_route"] not in dict(team_tenure_routes(p["age"], p["npb_years"], label)):
+            return None
+        return generate_player(
+            "野手", "架空球団用", master, seed=profile_seed, team_profile=profile,
+            team_career=(p["npb_years"], p["entry_route"]),
+            team_fielder_slot=(p["age"], label, p["position"], p["batting_throwing"]),
+            accept=lambda info: (info.get("stage") != "type" or
+                                 (info.get("archetype") == p["archetype"] and
+                                  info.get("position_style") == p["position_style"])),
+        )
+    team_senior_catcher_class_fit.adjust(
+        players, make_sub_rng=make_sub_rng, ability_numeric_value=ability_numeric_value,
+        redraw=redraw, valid=lambda p: not special_constraint_violations(p), diagnostics=diagnostics,
+    )
+
+
 def generate_team(
     team_seed: int | None = None, team_name: str = "", master: MasterData | None = None,
     profile: TeamProfile | None = None, *, roster_version: str = "v1",
@@ -12766,6 +12786,7 @@ def generate_team(
                         result["players"], make_sub_rng=make_sub_rng,
                         ability_numeric_value=ability_numeric_value, ability=ability,
                     )
+                    adjust_team_senior_catcher_class(result["players"], ability_master, result["profile"])
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
