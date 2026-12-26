@@ -119,6 +119,7 @@ from generator import team_mature_catcher_vs_left_fit
 from generator import team_mature_catcher_bunt_fit
 from generator import team_mature_catcher_blue_trim
 from generator import team_mature_catcher_chance_fit
+from generator import team_mature_catcher_recovery_fit
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
 from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
@@ -12748,6 +12749,10 @@ def generate_team(
                         aptitude_keys=PITCHER_APTITUDE_KEYS,
                     )
                     team_mature_catcher_chance_fit.adjust(
+                        result["players"], ability_master.abilities, make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value,
+                    )
+                    team_mature_catcher_recovery_fit.adjust(
                         result["players"], ability_master.abilities, make_sub_rng=make_sub_rng,
                         ability_numeric_value=ability_numeric_value,
                     )
