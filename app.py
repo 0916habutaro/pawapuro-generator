@@ -123,6 +123,7 @@ from generator import team_mature_catcher_recovery_fit
 from generator import team_mature_catcher_defense_fit
 from generator import team_mature_catcher_capture_fit
 from generator import team_senior_catcher_class_fit
+from generator import team_young_college_catcher_capture_fit
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
 from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
@@ -12787,6 +12788,10 @@ def generate_team(
                         ability_numeric_value=ability_numeric_value, ability=ability,
                     )
                     adjust_team_senior_catcher_class(result["players"], ability_master, result["profile"])
+                    team_young_college_catcher_capture_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, ability=ability,
+                    )
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
