@@ -114,6 +114,7 @@ from generator import team_mature_relief_nobi_fit
 from generator import team_mature_relief_blue_fit
 from generator import team_relief_escape_fit
 from generator import team_mature_catcher_rank_fit
+from generator import team_mature_catcher_throw_fit
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
 from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
@@ -12717,6 +12718,10 @@ def generate_team(
                         aptitude_keys=PITCHER_APTITUDE_KEYS, primary_total_movement=primary_total_movement, pitch_movement=pitch_movement,
                     )
                     team_mature_catcher_rank_fit.adjust(
+                        result["players"], ability_master.abilities, make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value,
+                    )
+                    team_mature_catcher_throw_fit.adjust(
                         result["players"], ability_master.abilities, make_sub_rng=make_sub_rng,
                         ability_numeric_value=ability_numeric_value,
                     )
