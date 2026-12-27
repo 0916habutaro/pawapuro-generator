@@ -52,9 +52,11 @@ def test_speed_threshold_crossings_keep_unrelated_draws():
 def test_team_generation_keeps_roster_and_other_abilities():
     master = app.load_master_data()
     seed = 20270103
-    with patch.object(app, "fictional_outfield_speed", side_effect=lambda speed, *_: speed):
-        before = app.generate_team(seed, master=master)["players"]
-    after = app.generate_team(seed, master=master)["players"]
+    # 最終段の上限・下限は補正後の走力も縮める。ここは走力の補正だけを比べるので、前後とも止める。
+    with patch.object(app.team_ability_range_fit, "adjust"):
+        with patch.object(app, "fictional_outfield_speed", side_effect=lambda speed, *_: speed):
+            before = app.generate_team(seed, master=master)["players"]
+        after = app.generate_team(seed, master=master)["players"]
     assert [p["seed"] for p in before] == [p["seed"] for p in after]
     changed = 0
     for old, new in zip(before, after):
