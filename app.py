@@ -126,6 +126,8 @@ from generator import team_senior_catcher_class_fit
 from generator import team_young_college_catcher_capture_fit
 from generator import team_young_college_catcher_arm_fit
 from generator import team_young_college_catcher_defense_fit
+from generator import team_prime_catcher_depth_fit
+from generator import team_prime_catcher_fielding_restore
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
 from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
@@ -9614,6 +9616,7 @@ def apply_fictional_fielder_balance(
         senior_field_plan.balance_after = int(ability_numeric_value(abilities, "守備力") or 0)
     if team_mode:
         veteran_catcher_fielding_fit.remember(player, old_abilities, abilities, ability_numeric_value=ability_numeric_value)
+        team_prime_catcher_fielding_restore.remember(player, old_abilities, abilities, ability_numeric_value=ability_numeric_value)
     player["abilities"] = abilities
     fictional_adjust_physique(rng, player, "野手")
     return player
@@ -12448,6 +12451,7 @@ def generate_team(
     team_seed = int(team_seed) if team_seed is not None else random.SystemRandom().randrange(SEED_MAX)
     token = _team_sharp_draw_enabled.set(roster_version == "v1")
     catcher_token = veteran_catcher_fielding_fit.draws.set({} if roster_version == "v1" else None)
+    prime_catcher_token = team_prime_catcher_fielding_restore.draws.set({} if roster_version == "v1" else None)
     running_token = low_speed_baserunning_fit.draws.set({} if roster_version == "v1" else None)
     senior_of_token = senior_of_speed_fit.draws.set({} if roster_version == "v1" else None)
     senior_arm_token = senior_of_arm_fit.draws.set({} if roster_version == "v1" else None)
@@ -12457,6 +12461,9 @@ def generate_team(
             captured = veteran_catcher_fielding_fit.draws.get()
             if captured is not None:
                 captured.clear()
+            prime_catcher_draws = team_prime_catcher_fielding_restore.draws.get()
+            if prime_catcher_draws is not None:
+                prime_catcher_draws.clear()
             running_draws = low_speed_baserunning_fit.draws.get()
             if running_draws is not None:
                 running_draws.clear()
@@ -12802,6 +12809,13 @@ def generate_team(
                         result["players"], make_sub_rng=make_sub_rng,
                         ability_numeric_value=ability_numeric_value, ability=ability,
                     )
+                    team_prime_catcher_depth_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, ability=ability,
+                    )
+                    team_prime_catcher_fielding_restore.finalize(
+                        result["players"], ability_numeric_value=ability_numeric_value, ability=ability,
+                    )
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
@@ -12812,6 +12826,7 @@ def generate_team(
         senior_of_speed_fit.draws.reset(senior_of_token)
         low_speed_baserunning_fit.draws.reset(running_token)
         veteran_catcher_fielding_fit.draws.reset(catcher_token)
+        team_prime_catcher_fielding_restore.draws.reset(prime_catcher_token)
         _team_sharp_draw_enabled.reset(token)
 
 
