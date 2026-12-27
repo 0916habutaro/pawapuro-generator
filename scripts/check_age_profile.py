@@ -176,6 +176,18 @@ YOUNG_REAL = {
 YOUNG_RATING_GUIDE = {"野手": ((175, 195), (25, 40)), "投手": ((200, 235), (25, 45))}
 CLASS_ORDER = ["スター級", "一軍主力級", "一軍控え級", "二軍級"]
 
+# ---------------------------------------------------------------------------
+# 能力の上限・下限（洗い出し結果_2026-12-27_改修指示.md PR 1。球団生成だけ）
+# ---------------------------------------------------------------------------
+# 実在（2022〜2026年版の日本人）の最小・最大
+REAL_ABILITY_ENDS = {
+    "野手": {"contact": (13, 80), "run": (24, 97), "arm": (37, 96), "field": (25, 89), "catch": (18, 96)},
+    "投手": {"stamina": (26, 88), "speed": (133, 165)},
+}
+# 実在の範囲の外に出てよい人数（実在の選手と同じ60球団あたり。下・上それぞれ）
+ABILITY_ENDS_TEAMS = 60
+ABILITY_ENDS_LIMIT = 2.0
+
 # 特能・ランク（1本目）の判定に使う個別生成の人数。基準（BASELINE・相関の範囲）はこの人数で決めた。
 SPECIAL_CHECK_PLAYERS = 5000
 
@@ -478,6 +490,28 @@ def evaluate_young(frame: pd.DataFrame, role: str, source: str = "個別") -> Ch
     return C
 
 
+def team_count(frame: pd.DataFrame) -> float:
+    """球団の数。再抽出で同じ球団が重なったときは、重なった分も数える。"""
+    teams = frame.groupby("team").seed
+    return float((teams.size() / teams.nunique()).sum())
+
+
+def evaluate_ability_ends(frame: pd.DataFrame, role: str) -> Checks:
+    """能力が実在の最小〜最大の外に出る人数（60球団あたり）。frame は球団生成の1つの役割の選手。"""
+    C = Checks(SCRIPT)
+    prefix = f"{SCRIPT}.{SOURCE_KEYS['球団']}.{ROLE_KEYS[role]}.ability_ends"
+    sec = f"球団生成 日本人{role}（能力の上限・下限）"
+    per_teams = ABILITY_ENDS_TEAMS / team_count(frame)
+    for column, (low, high) in REAL_ABILITY_ENDS[role].items():
+        label = dict(YOUNG_METRICS[role])[column]
+        values = frame[column]
+        for side, text, count in (("low", f"{low}未満", (values < low).sum()), ("high", f"{high}より上", (values > high).sum())):
+            value = float(count) * per_teams
+            C.add(f"{prefix}.{column}.{side}", "設計", f"{label}：実在の外（{text}）の人数が60球団あたり{ABILITY_ENDS_LIMIT:g}人以下",
+                  value, None, ABILITY_ENDS_LIMIT, section=sec, shown=f"{value:.1f}人")
+    return C
+
+
 def catcher_catch_gap(frame: pd.DataFrame) -> float:
     return float(frame[frame.position == "捕手"].catch.mean() - frame[frame.position != "捕手"].catch.mean())
 
@@ -526,7 +560,7 @@ def special_part(part: pd.DataFrame, source: str) -> pd.DataFrame:
 
 
 def evaluate_frame(frame: pd.DataFrame) -> Checks:
-    """frame に含まれる生成方法・役割すべての判定（特能・ランク・査定値と、若手の能力）。"""
+    """frame に含まれる生成方法・役割すべての判定（特能・ランク・査定値と、若手の能力、球団生成の能力の上限・下限）。"""
     C = Checks(SCRIPT)
     for source, role, part in groups(frame):
         special = special_part(part, source)
@@ -534,6 +568,8 @@ def evaluate_frame(frame: pd.DataFrame) -> Checks:
             C.extend(evaluate(special, role, source))
         if "young_band" in part:
             C.extend(evaluate_young(part, role, source))
+            if source == "球団":
+                C.extend(evaluate_ability_ends(part, role))
     return C
 
 
