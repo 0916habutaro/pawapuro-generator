@@ -107,7 +107,8 @@ def test_generate_team_changes_only_foreign_pitcher_marks(monkeypatch):
 def test_starters_with_every_mark_stay_starters_in_team_analysis():
     p = pitcher(marks="◎◎◎")
     assert app.team_pitcher_role(p) == "先発"
-    # 救援は今までどおり適性の印で決める
+    # ほかは今までどおり適性の印で決める
+    assert app.team_pitcher_role(pitcher(marks="○◎-")) == "中継ぎ"
     assert app.team_pitcher_role(pitcher(position="中継ぎ", marks="-◎-")) == "中継ぎ"
     assert app.team_pitcher_role(pitcher(position="中継ぎ", marks="○◎◎")) == "抑え"
 

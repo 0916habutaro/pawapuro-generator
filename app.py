@@ -17297,9 +17297,9 @@ def load_team_players(team_id: int) -> list[dict[str, Any]]:
 def team_pitcher_role(player: dict[str, Any]) -> str:
     """投手の主役割（先発・中継ぎ・抑え）。球団分析の投手役割（先発・救援）に使う。
 
-    先発はポジションで決める（外国人の先発には、抑えも◎の投手がいる。適性の印だけで決めると抑えになる）。
+    先発と抑えがどちらも◎なら、ポジションが先発の投手は先発にする（外国人の先発に、抑えも◎の投手がいる）。
     """
-    if player.get("position") == "先発":
+    if player.get("position") == "先発" and player.get("starter_aptitude") == "◎":
         return "先発"
     return primary_pitcher_role({key: player.get(key) for key in PITCHER_APTITUDE_KEYS})
 
