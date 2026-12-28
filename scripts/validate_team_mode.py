@@ -133,6 +133,7 @@ def _team_record(team: dict[str, Any]) -> dict[str, Any]:
         "dom_age": mean([int(p.get("age") or 0) for p in domestic]),
         "avg_age": team_lib.average_age(players),
         **{f"comp_{key}": value for key, value in team["actual"].items()},
+        "closer_main": sum(p.get("closer_aptitude") == "◎" for p in players),
         "name_duplicates": len(players) - len({p["name"] for p in players}),
         "number_duplicates": len(numbers) - len(set(numbers)),
         "number_missing": sum(not number for number in numbers),
@@ -1155,6 +1156,8 @@ def build(data: dict[str, list[dict[str, Any]]], real: dict[str, Any]) -> tuple[
     # --- 構成
     tables["comp"], comp_checks = composition_compare(main_records)
     C.extend(comp_checks)
+    closers = frame["closer_main"].mean()
+    C.info(f"{SCRIPT}.composition.closer_main.mean", "構成：抑え◎の人数の平均（1球団）", closers, section="構成", shown=f"{closers:.2f}人", real="6.7人（2024〜2026年版）")
     design = f"{SCRIPT}.design"
     sec = "構成・名前・背番号の基本条件"
     C.add(f"{design}.total_max70", "設計", "総数が70を超えない（超えた球団数）", int((frame["comp_total"] > 70).sum()), None, 0, section=sec, shown=f"{int((frame['comp_total'] > 70).sum())}球団")
