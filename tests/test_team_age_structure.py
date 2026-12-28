@@ -194,7 +194,8 @@ def test_fitted_age_is_what_the_final_step_gives(master):
 # ---------------------------------------------------------------- 判定
 def record(ages, **extra):
     row = {f"comp_{key}": 1 for key, _label in team_lib.COMPOSITION_ITEMS} | {f"comp_{b}": n for b, n in zip(BANDS, ages, strict=True)}
-    return row | {"color": "守備重視", "sub_color": "", "u22_pitchers": 5, "u22_relievers": 1, "mid_relievers": 6} | extra
+    return row | {"color": "守備重視", "sub_color": "", "u22_pitchers": 5, "u22_relievers": 1, "mid_relievers": 6,
+                  "avg_age": 27.0, "first_base_hands": ["右投右打", "右投左打", "左投左打", "右投右打"]} | extra
 
 
 def test_check_finds_a_too_narrow_age_structure():
@@ -203,7 +204,7 @@ def test_check_finds_a_too_narrow_age_structure():
 
     def verdicts(records):
         _table, checks = check.composition_compare(records)
-        return {c.id: c.low <= c.value <= c.high for c in checks.items if c.id in ids or "relief_age" in c.id}
+        return {c.id: c.low <= c.value <= c.high for c in checks.items if c.id in ids or ("relief_age" in c.id and c.kind != "参考")}
 
     wide = verdicts([record(ages, u22_relievers=1 + i % 2) for i, ages in enumerate(real)])
     assert ids < set(wide) and len(wide) == len(ids) + 2 and all(wide.values())
@@ -220,3 +221,11 @@ def test_check_leaves_out_the_age_colors():
     _table, checks = check.composition_compare(normal + tilted)
     values = {c.id: c.value for c in checks.items}
     assert values["validate_team_mode.composition.age_u22.p90_real"] == 11
+
+
+def test_check_reports_reference_values():
+    _table, checks = check.composition_compare([record((11, 17, 21, 13, 7), avg_age=26.0), record((11, 17, 21, 13, 7), avg_age=28.0),
+                                                record((11, 17, 21, 13, 7), avg_age=32.0, color="ベテラン重視")])
+    values = {c.id.removeprefix("validate_team_mode.composition."): c.value for c in checks.items if c.kind == "参考"}
+    assert values == pytest.approx({"relief_age.u22_count": 1, "average_age.sd_plain": statistics.stdev((26, 28)),
+                                    "average_age.sd_all": statistics.stdev((26, 28, 32)), "first_base.throw_left": 0.25, "first_base.bat_left": 0.5})

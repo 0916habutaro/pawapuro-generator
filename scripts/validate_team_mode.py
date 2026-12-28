@@ -137,6 +137,7 @@ def _team_record(team: dict[str, Any]) -> dict[str, Any]:
         "u22_pitchers": sum(int(p.get("age") or 0) <= 22 for p in domestic_pitchers),
         "u22_relievers": sum(int(p.get("age") or 0) <= 22 and p.get("position") != "先発" for p in domestic_pitchers),
         "mid_relievers": sum(26 <= int(p.get("age") or 0) <= 29 and p.get("position") != "先発" for p in domestic_pitchers),
+        "first_base_hands": [str(p.get("batting_throwing", "")) for p in domestic_fielders if p.get("position") == "一塁手"],
         "closer_main": sum(p.get("closer_aptitude") == "◎" for p in players),
         "name_duplicates": len(players) - len({p["name"] for p in players}),
         "number_duplicates": len(numbers) - len(set(numbers)),
@@ -538,6 +539,17 @@ def composition_compare(records: list[dict[str, Any]]) -> tuple[pd.DataFrame, Ch
     low, high = MID_RELIEF_COUNT
     C.add(f"{SCRIPT}.composition.relief_age.26-29.mean", "実在", f"構成：日本人の26〜29歳の救援の人数（1球団の平均） {low}〜{high}人", middle, low, high,
           section="構成", shown=f"{middle:.2f}人", real="実在 5.95人")
+    # 参考（合否なし）
+    info = f"{SCRIPT}.composition"
+    count = statistics.fmean(r["u22_relievers"] for r in records)
+    C.info(f"{info}.relief_age.u22_count", "構成：日本人の〜22歳の救援の人数（1球団の平均）", count, section="構成", shown=f"{count:.2f}人", real="実在 1.0人（2026年版 1.3人）")
+    for key, name, rows_ in (("plain", "若手育成・ベテラン重視を除く", age_records), ("all", "全球団", records)):
+        spread = statistics.stdev(r["avg_age"] for r in rows_) if len(rows_) > 1 else math.nan
+        C.info(f"{info}.average_age.sd_{key}", f"構成：球団の平均年齢の標準偏差（{name}）", spread, section="構成", shown=f"{spread:.2f}", real="実在 0.47")
+    hands = [hand for r in records for hand in r["first_base_hands"]]
+    for key, name, hit, real_text in (("throw_left", "左投げ", lambda hand: hand.startswith("左投"), "実在 2.9%"), ("bat_left", "左打ち", lambda hand: hand.endswith("左打"), "実在 29%")):
+        rate = sum(map(hit, hands)) / len(hands) if hands else math.nan
+        C.info(f"{info}.first_base.{key}", f"構成：日本人の一塁手の{name}の割合", rate, section="構成", shown=f"{rate:.1%}", real=real_text)
     return pd.DataFrame(rows), C
 
 
