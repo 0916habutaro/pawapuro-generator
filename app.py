@@ -133,6 +133,7 @@ from generator import team_prime_catcher_depth_fit
 from generator import team_prime_catcher_fielding_restore
 from generator import team_ability_range_fit
 from generator import team_foreign_aptitude_fit
+from generator import team_catcher_age_curve_fit, team_entry_route_fit, team_rookie_spread_fit
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
 from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
@@ -12867,6 +12868,27 @@ def generate_team(
                         result["players"], ability_numeric_value=ability_numeric_value, ability=ability,
                     )
                     team_foreign_aptitude_fit.adjust(result["players"], make_sub_rng=make_sub_rng)
+                    team_rookie_spread_fit.adjust(
+                        result["players"], ability_master.abilities, make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, ability=ability,
+                        primary_breaking_balls=primary_breaking_balls, primary_total_movement=primary_total_movement,
+                        reduce_primary_total_movement=reduce_primary_total_movement,
+                        remove_extra_primary_pitches=remove_extra_primary_pitches,
+                        enforce_second_pitch_movement_order=enforce_second_pitch_movement_order,
+                        special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
+                    )
+                    team_catcher_age_curve_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, ability=ability,
+                    )
+                    team_entry_route_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, ability=ability,
+                        primary_total_movement=primary_total_movement,
+                        reduce_primary_total_movement=reduce_primary_total_movement,
+                        enforce_second_pitch_movement_order=enforce_second_pitch_movement_order,
+                        special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
+                    )
                     # 能力の両端を実在の幅に収める。最終段のいちばん最後（ほかの処理を足すときは、これより前に入れる）
                     team_ability_range_fit.adjust(
                         result["players"], make_sub_rng=make_sub_rng,
