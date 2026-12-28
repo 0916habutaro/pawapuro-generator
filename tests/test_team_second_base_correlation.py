@@ -44,6 +44,11 @@ class TeamSecondBaseCorrelationTest(unittest.TestCase):
 
     def test_public_team_entry_preserves_identity_and_other_positions(self):
         from unittest.mock import patch
+        from generator import foreign_names
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        pinned = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        pinned.start()
+        self.addCleanup(pinned.stop)
         master = app.load_master_data()
         base_transform = app.fictional_fielder_abilities
 

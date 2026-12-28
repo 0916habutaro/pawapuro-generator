@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app  # noqa: E402
+from generator import foreign_names  # noqa: E402
 
 
 def pitch(name, val=3, second=False):
@@ -77,10 +78,14 @@ class YoungLeftSecondPitchTest(unittest.TestCase):
 
     def test_actual_team_changes_only_second_curve(self):
         md = app.load_master_data()
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        pinned = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        pinned.start()
+        self.addCleanup(pinned.stop)
         with patch.object(app, "adjust_team_young_left_starter_second_pitches"):
-            before = app.generate_team(20330206, master=md)
+            before = app.generate_team(20330200, master=md)
         with patch.object(app, "FICTIONAL_YOUNG_LEFT_STARTER_CURVE_CHANCE", 2.0):
-            after = app.generate_team(20330206, master=md)
+            after = app.generate_team(20330200, master=md)
         changed = 0
         for p, q in zip(before.pop("players"), after.pop("players"), strict=True):
             first, final = p.pop("breaking_balls"), q.pop("breaking_balls")

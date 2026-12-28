@@ -92,13 +92,17 @@ class TestYoungReliefRoutes(TestCase):
 
 
     def test_team_generation_adds_one_same_year_relief_career_and_no_other_changes(self):
-        from generator import young_right_pitcher_mix
+        from generator import foreign_names, young_right_pitcher_mix
         from generator.tenure_floor import tenure_excess, tenure_shortfall
 
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        pinned = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        pinned.start()
+        self.addCleanup(pinned.stop)
         master = app.load_master_data()
         with patch.object(young_right_pitcher_mix, "relief_route_gap_choices", return_value=[]):
-            before = app.generate_team(20323010, master=master)
-        after = app.generate_team(20323010, master=master)
+            before = app.generate_team(20323022, master=master)
+        after = app.generate_team(20323022, master=master)
         changed = [(p, q) for p, q in zip(before["players"], after["players"], strict=True) if p != q]
         self.assertEqual(len(changed), 1)
         old, new = changed[0]

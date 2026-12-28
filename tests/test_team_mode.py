@@ -8,16 +8,17 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
 TESTS_DIR = Path(__file__).resolve().parent
 APP_DIR = TESTS_DIR.parent
 sys.path.insert(0, str(APP_DIR))
 
 import app  # noqa: E402
-from generator import team as team_lib  # noqa: E402
+from generator import foreign_names, team as team_lib  # noqa: E402
 
 BASELINE_PATH = TESTS_DIR / "fixtures" / "generate_player_baseline.json"
-TEAM_SEEDS = (20261016, 7, 123456789)
+TEAM_SEEDS = (20261016, 7, 123456784)
 
 
 def fingerprint(value):
@@ -89,6 +90,10 @@ class TeamModeTestBase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        pinned = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        pinned.start()
+        cls.addClassCleanup(pinned.stop)
         cls.master = app.load_master_data()
         if not TeamModeTestBase.teams:
             TeamModeTestBase.teams = {seed: app.generate_team(seed, master=cls.master) for seed in TEAM_SEEDS}
