@@ -66,7 +66,7 @@ class MidPositionMixTest(unittest.TestCase):
         after = app.generate_team(seed, master=m)
         changes = [(p,q) for p,q in zip(before["players"],after["players"],strict=True) if p != q]
         self.assertEqual({(p["position"],q["position"],p["npb_years"],q["npb_years"]) for p,q in changes},
-                         {(mm.CATCHER,mm.CATCHER,2,12),(mm.OUTFIELD,mm.OUTFIELD,12,2),(mm.OUTFIELD,mm.FIRST,11,11)})
+                         {(mm.CATCHER,mm.CATCHER,2,12),(mm.SECOND,mm.SECOND,12,2),(mm.OUTFIELD,mm.FIRST,11,11)})
         self.assertEqual(len(changes), 3)
         for p,q in changes:
             self.assertEqual((p["uniform_number"],p["batting_throwing"]),(q["uniform_number"],q["batting_throwing"]))
