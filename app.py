@@ -7638,6 +7638,18 @@ FICTIONAL_TRAJECTORY_POSITION_BONUS = {
 FICTIONAL_TRAJECTORY_NOISE_SD = 8.0
 FICTIONAL_TRAJECTORY_THRESHOLDS = (26.0, 49.8, 71.2)
 FICTIONAL_TRAJECTORY_ONE_MAX_POWER = 38
+# 弾道のスコアに足す、年齢・走力・ポジションの分。実在は、パワーが同じなら若いほど・足が遅いほど弾道が高い。傾きは、実在と生成で
+# 弾道をパワー・年齢・走力・ポジションに回帰した差から決めた（`洗い出し結果_2026-12-27_改修指示.md` PR 4）。
+FICTIONAL_TRAJECTORY_AGE_SLOPE = -0.55  # 1歳あたり
+FICTIONAL_TRAJECTORY_AGE_RANGE = (20.5, 34.5, 26.5)  # 年齢の下限・上限・中心
+FICTIONAL_TRAJECTORY_SPEED_SLOPE = -0.27  # 走力1あたり
+FICTIONAL_TRAJECTORY_SPEED_CENTER = 65
+# 年齢・走力の傾きを入れても、ポジションごとの弾道の平均が変わらないようにする分（全年齢）
+FICTIONAL_TRAJECTORY_LINK_SHIFTS = {
+    "捕手": -5.7, "一塁手": -2.5, "二塁手": 0.6, "三塁手": 1.0, "遊撃手": -1.7, "外野手": 0.8,
+}
+# パワーの年齢ごとのずらし（年齢・足す値。間は直線）。実在は23〜25歳がもう少し高く、30〜33歳がやや低い。
+FICTIONAL_POWER_AGE_SHIFTS = [(21, 0.0), (23, 2.0), (25, 2.0), (27, 0.0), (29, 0.0), (30, -1.3), (33, -1.3), (34, 0.0)]
 # サブポジの保有率（メイン → サブ）。実在（2022〜2025）の守備力表から数えた値。
 FICTIONAL_SUB_POSITION_RATES = {
     "遊撃手": {"二塁手": 0.91, "三塁手": 0.90, "一塁手": 0.40, "外野手": 0.37},
@@ -9459,11 +9471,23 @@ def fictional_speed_adjust(speed: float, position: str, age: int, batting_throwi
     return compress_tail(speed, FICTIONAL_SPEED_UPPER_CAP[0], FICTIONAL_SPEED_UPPER_CAP[1], upper=True)
 
 
+def fictional_trajectory_link_shift(position: str, age: int, speed: int) -> float:
+    """弾道のスコアに足す、年齢・走力・ポジションの分。年齢がわからない（0）ときは足さない。"""
+    if not age:
+        return 0.0
+    low, high, center = FICTIONAL_TRAJECTORY_AGE_RANGE
+    return (
+        FICTIONAL_TRAJECTORY_AGE_SLOPE * (min(high, max(low, age)) - center)
+        + FICTIONAL_TRAJECTORY_SPEED_SLOPE * (speed - FICTIONAL_TRAJECTORY_SPEED_CENTER)
+        + FICTIONAL_TRAJECTORY_LINK_SHIFTS.get(position, 1.5)
+    )
+
+
 def fictional_fielder_abilities(
     rng: random.Random, abilities: dict[str, Any], position: str, age: int = 0, batting_throwing: str = "",
     *, team_second_base: bool = False,
 ) -> dict[str, Any]:
-    """能力の平均・幅・相関を実在に写し、弾道をパワーから確率的に決め直す。21歳以下は若手の幅・水準に縮める。"""
+    """能力の平均・幅・相関を実在に写し、弾道をパワー・年齢・走力から確率的に決め直す。21歳以下は若手の幅・水準に縮める。"""
     z = [
         ((ability_numeric_value(abilities, key) or mean) - mean) / sd
         for key, mean, sd in zip(FICTIONAL_FIELDER_ABILITY_KEYS, FICTIONAL_FIELDER_CURRENT_MEANS, FICTIONAL_FIELDER_CURRENT_SDS)
@@ -9501,6 +9525,7 @@ def fictional_fielder_abilities(
     if age > FICTIONAL_YOUNG_MAX_AGE:
         for key, (center, scale, shift) in FICTIONAL_FIELDER_POSITION_TYPE_TRANSFORM.get(position, {}).items():
             values[key] = center + scale * (values[key] - center) + shift
+    values["パワー"] += interpolate_age_chance(age, FICTIONAL_POWER_AGE_SHIFTS)
     result = dict(abilities)
     for key in FICTIONAL_FIELDER_ABILITY_KEYS:
         result[key] = ability(clamp(round(values[key]), 1, 100))
@@ -9508,6 +9533,7 @@ def fictional_fielder_abilities(
     young_bonus = fictional_young_anchor(age, *FICTIONAL_YOUNG_TRAJECTORY_BONUS, 0.0) if age and age <= FICTIONAL_YOUNG_MAX_AGE else 0.0
     position_bonus = FICTIONAL_TRAJECTORY_POSITION_BONUS.get(position, 0.0) if age > FICTIONAL_YOUNG_MAX_AGE else 0.0
     score = power + young_bonus + position_bonus + rng.gauss(0.0, FICTIONAL_TRAJECTORY_NOISE_SD)
+    score += fictional_trajectory_link_shift(position, age, result["走力"]["value"])
     trajectory = 1 + sum(score >= threshold for threshold in FICTIONAL_TRAJECTORY_THRESHOLDS)
     if trajectory == 1 and power > FICTIONAL_TRAJECTORY_ONE_MAX_POWER:
         trajectory = 2

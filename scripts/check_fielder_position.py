@@ -12,6 +12,8 @@
 - 判定する項目（指示書2-1）: ポジション×能力（ミート・パワー・肩力・守備力・捕球）の平均と標準偏差の比（生成÷実在）、
   ポジションごとの弾道の平均と割合（弾道1〜4）、ポジションごとの査定の平均。
   指示書1-4の表で直した能力の平均は、範囲を狭く（±1.0）する。
+- 年齢帯・走力ごとの弾道の平均（`洗い出し結果_2026-12-27_改修指示.md` PR 4）: 日本人野手（全年齢）の23〜25歳・30〜33歳・走力70以上
+  （実在±0.15）。34歳以上は実在が高いが、30〜33歳と向きが逆で人数も少ないので判定しない。
 - 捕手のキャッチャー（`野手のランク特能_改修指示.md` 2-1）: メインが捕手の野手（全年齢）のランクの割合（A〜G、実在±5ポイント）と
   ランク点（実在±0.4）。実在の値は data/config/fielder_ranked_real.json（check_fielder_batting.py --build-real で作る）。
 - 捕手の特能（`捕手の特能_改修指示.md` 2-1）: 日本人野手（全年齢）の、捕手の選球眼・固め打ち・三振の保有率（実在±4ポイント）、
@@ -84,6 +86,12 @@ REAL_TRAJECTORY = {  # ポジション: (弾道の平均, 弾道1〜4の割合�
     "遊撃手": (2.16, (9.9, 65.1, 24.3, 0.7), 253.5),
     "外野手": (2.63, (1.4, 43.8, 45.5, 9.3), 274.4),
 }
+# 年齢帯・走力ごとの弾道の平均（全年齢。実在は2022〜2026年版の日本人野手。`洗い出し結果_2026-12-27_改修指示.md` PR 4）
+REAL_TRAJECTORY_GROUPS = {  # id: (表示名, 列, 下限, 上限, 実在の平均)
+    "age_23_25": ("23〜25歳", "age", 23, 25, 2.66),
+    "age_30_33": ("30〜33歳", "age", 30, 33, 2.48),
+    "speed_70": ("走力70以上", "走力", 70, 200, 2.29),
+}
 # 改修前（球団生成 seed 1〜300、PR #114 の main、22歳以上）の値。表示用
 BEFORE = {  # ポジション: (ミート, パワー, 肩力, 守備力, 捕球, 弾道の平均, 査定の平均)
     "捕手": (39.30, 53.27, 71.08, 51.65, 52.32, 2.68, 242.4),
@@ -131,6 +139,7 @@ SECTIONS = {
     "sd": "ポジション×能力の標準偏差の比（生成÷実在）",
     "traj_mean": "ポジションごとの弾道の平均",
     "traj_share": "ポジションごとの弾道の割合（%）",
+    "traj_group": "年齢帯・走力ごとの弾道の平均（全年齢。実在±0.15）",
     "rating": "ポジションごとの査定の平均",
     "catcher_rank": "捕手のキャッチャー（メインが捕手。全年齢。割合は%で実在±5ポイント、ランク点は実在±0.4）",
     "catcher_special": "捕手の選球眼・固め打ち・三振の保有率（%。全年齢。実在±4ポイント）",
@@ -140,11 +149,15 @@ SECTIONS = {
 }
 
 
+def player_age(frame: pd.DataFrame) -> pd.Series:
+    """年齢。実在（season がある）は、2026年版は age、それより前は逆算年齢（わからない選手は空）。"""
+    return frame["age"].where(frame["season"] == 2026, frame["age_backcalc"]) if "season" in frame.columns else frame["age"]
+
+
 def adults(frame: pd.DataFrame) -> pd.DataFrame:
     """判定の対象。実在は2024〜2026年版の22歳以上（年齢がわからない選手を含む）、生成は22歳以上。"""
     if "season" in frame.columns:
-        age = frame["age"].where(frame["season"] == 2026, frame["age_backcalc"])
-        return frame[(frame["season"] >= 2024) & ~(age <= YOUNG_MAX_AGE)]
+        return frame[(frame["season"] >= 2024) & ~(player_age(frame) <= YOUNG_MAX_AGE)]
     return frame[frame["age"] > YOUNG_MAX_AGE]
 
 
@@ -175,6 +188,12 @@ def evaluate(frame: pd.DataFrame, prefix: str = SCRIPT, info: bool = False) -> C
                 real - TOL_SHARE, real + TOL_SHARE, f"{real:.1f}", "{:.1f}")
         if d["rating"].notna().any():
             add("rating", position, f"{position} 査定 平均", d["rating"].mean(), real_rating - TOL_RATING, real_rating + TOL_RATING, f"{real_rating:.1f}", "{:.1f}")
+    for key, (label, column, first, last, real_mean) in REAL_TRAJECTORY_GROUPS.items():
+        if column not in frame.columns:  # 個別生成の表には走力が無い
+            continue
+        values = player_age(frame) if column == "age" else frame[column]
+        value = float(frame[values.between(first, last)]["弾道"].mean())
+        add("traj_group", key, f"{label} 弾道 平均", value, real_mean - TOL_TRAJECTORY_MEAN, real_mean + TOL_TRAJECTORY_MEAN, f"{real_mean:.2f}")
     if "rk_キャッチャー" in frame.columns:  # 実在の選手単位データ（local_data）にはランク特能の列が無い。実在の値は fielder_ranked_real.json
         catcher_rank_checks(checks, frame, prefix, kind)
     if "sp_三振" in frame.columns:  # 実在の選手単位データには特能の有無の列が無い。実在の値は REAL_SPECIALS
@@ -260,7 +279,7 @@ def grade_all(frame: pd.DataFrame, boot: int, quick: bool = False) -> list[check
 
 def team_fielders(frame: pd.DataFrame) -> pd.DataFrame:
     fielders = frame[(frame["role"] == "野手") & (~frame["is_foreign"])]
-    columns = ["team_key", "position", "age", "弾道", "rating", "n_red", "n_green", *ABILITIES, *RANK_COLUMNS, *SHAPE_COLUMNS, *ABILITY_RANK_COLUMNS, *SPECIAL_FLAG_COLUMNS]
+    columns = ["team_key", "position", "age", "弾道", "走力", "rating", "n_red", "n_green", *ABILITIES, *RANK_COLUMNS, *SHAPE_COLUMNS, *ABILITY_RANK_COLUMNS, *SPECIAL_FLAG_COLUMNS]
     return fielders[columns].reset_index(drop=True)
 
 
