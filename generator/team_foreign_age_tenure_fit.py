@@ -29,36 +29,44 @@ def shift(p, key, delta, ability, value, lower=1, upper=99):
             p["abilities"][key] = ability(new)
 
 
+def fitted_age(p, make_sub_rng):
+    """Age after the fit, without changing the card (also used to plan the club's age bands)."""
+    age = p.get("age")
+    if (not eligible(p) or p.get("role") != "野手"
+            or p.get("foreign_route") not in PRO_ROUTES
+            or p.get("player_class") == "育成素材型"
+            or p.get("acquisition_role") == "若手育成"):
+        return age
+    entry = p.get("pro_entry_age")
+    if not isinstance(entry, int) or entry < 18:
+        return age
+    r = make_sub_rng(p["seed"], SALT + ":age")
+    new = age
+    if first_year(p):
+        if 23 <= age <= 26 and r.random() < .62:
+            new = min(age + 4, r.choice((27, 28, 29, 30, 30, 30)))
+        elif 30 <= age <= 32 and r.random() < (.17 if age == 30 else .46):
+            new = r.choice((33, 34))
+    else:
+        if 30 <= age <= 32 and r.random() < .35:
+            new = min(age + 3, r.choice((33, 34, 35)))
+        elif age == 30 and r.random() < .18:
+            new = r.choice((27, 28, 29))
+        elif age == 27 and r.random() < .30:
+            new = 26
+        elif 36 <= age <= 38 and r.random() < .45:
+            new = r.choice((34, 35, 35)) if age <= 37 else 35
+    return age if entry + new - age < 18 else new
+
+
 def adjust_age(players, *, make_sub_rng, ability, ability_numeric_value):
     """Choose a nearby age for selected mature foreign fielder profiles."""
     for p in players:
-        if (not eligible(p) or p.get("role") != "野手"
-                or p.get("foreign_route") not in PRO_ROUTES
-                or p.get("player_class") == "育成素材型"
-                or p.get("acquisition_role") == "若手育成"):
+        age = p.get("age")
+        new = fitted_age(p, make_sub_rng)
+        if new == age:
             continue
-        age = p["age"]
-        entry = p.get("pro_entry_age")
-        if not isinstance(entry, int) or entry < 18:
-            continue
-        r = make_sub_rng(p["seed"], SALT + ":age")
-        new = age
-        if first_year(p):
-            if 23 <= age <= 26 and r.random() < .62:
-                new = min(age + 4, r.choice((27, 28, 29, 30, 30, 30)))
-            elif 30 <= age <= 32 and r.random() < (.17 if age == 30 else .46):
-                new = r.choice((33, 34))
-        else:
-            if 30 <= age <= 32 and r.random() < .35:
-                new = min(age + 3, r.choice((33, 34, 35)))
-            elif age == 30 and r.random() < .18:
-                new = r.choice((27, 28, 29))
-            elif age == 27 and r.random() < .30:
-                new = 26
-            elif 36 <= age <= 38 and r.random() < .45:
-                new = r.choice((34, 35, 35)) if age <= 37 else 35
-        if new == age or entry + new - age < 18:
-            continue
+        entry = p["pro_entry_age"]
         p["age"] = new
         p["pro_entry_age"] = entry + new - age
         # Match the existing age terms in foreign_fielder_abilities, without

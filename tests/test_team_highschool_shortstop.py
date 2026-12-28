@@ -64,7 +64,12 @@ class RookieHighschoolShortstopTest(unittest.TestCase):
         from collections import Counter
         from unittest.mock import patch
         import app
+        from generator import foreign_names
 
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        pinned = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        pinned.start()
+        self.addCleanup(pinned.stop)
         master = app.load_master_data()
         native = app.adjust_team_highschool_shortstop
 

@@ -4,6 +4,7 @@ from collections import Counter
 import pytest
 
 import app
+from generator import foreign_names
 
 
 def career(age, seed, *, team_mode=False, player_class="", role="野手", category="架空球団用"):
@@ -55,10 +56,14 @@ def test_team_entry_age_cannot_exceed_current_age_or_remove_class_limit():
 
 def test_team_b04_does_not_change_roster_selection_or_core_abilities(monkeypatch):
     # B04単体の差を測る。編成後の年数別下限は専用テストで検証する。
+    # 年数の人数の上限も止める（年数で採否が決まるので、年数が変わると選手も変わる。test_team_age_structure で検証する）。
+    monkeypatch.setattr(app, "TEAM_TENURE_SOFT_CAPS", ())
     monkeypatch.setattr(app, "adjust_team_tenure_minimums", lambda *_args: None)
     monkeypatch.setattr(app, "adjust_team_tenure_caps", lambda *_args, **_kwargs: None)
+    # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+    monkeypatch.setattr(foreign_names, "imported_db_ready", lambda *_args, **_kwargs: False)
     master = app.load_master_data()
-    seed = 20280809
+    seed = 20280810
     after = app.generate_team(seed, master=master)
     amended = app.generate_career_history
 
