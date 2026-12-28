@@ -41,9 +41,14 @@ class VeteranFirstBaseTest(unittest.TestCase):
 
     def test_native_generation_changes_only_the_target_slot(self):
         import app
+        from generator import foreign_names
 
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        no_db = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        no_db.start()
+        self.addCleanup(no_db.stop)
         master = app.load_master_data()
-        for seed, old_pos in ((20300138, "遊撃手"), (20300004, "三塁手"), (20300094, "二塁手")):
+        for seed, old_pos in ((20300013, "遊撃手"), (20300007, "三塁手"), (20300002, "二塁手")):
             with self.subTest(seed=seed):
                 after = app.generate_team(seed, master=master)
                 with patch.object(app, "adjust_team_veteran_first_base"):

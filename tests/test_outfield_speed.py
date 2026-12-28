@@ -4,6 +4,7 @@ from copy import deepcopy
 from unittest.mock import patch
 
 import app
+from generator import foreign_names
 
 
 def test_outfield_speed_uses_batting_side_and_preserves_centers():
@@ -51,9 +52,10 @@ def test_speed_threshold_crossings_keep_unrelated_draws():
 
 def test_team_generation_keeps_roster_and_other_abilities():
     master = app.load_master_data()
-    seed = 20270103
+    seed = 20261016
     # 最終段の上限・下限は補正後の走力も縮める。ここは走力の補正だけを比べるので、前後とも止める。
-    with patch.object(app.team_ability_range_fit, "adjust"):
+    # 外国人名DBの有無で球団が変わらないように、DBなしに固定する。
+    with patch.object(foreign_names, "imported_db_ready", return_value=False), patch.object(app.team_ability_range_fit, "adjust"):
         with patch.object(app, "fictional_outfield_speed", side_effect=lambda speed, *_: speed):
             before = app.generate_team(seed, master=master)["players"]
         after = app.generate_team(seed, master=master)["players"]

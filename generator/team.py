@@ -60,6 +60,10 @@ AGE_BANDS = (("age_u22", 0, 22), ("age_23_25", 23, 25), ("age_26_29", 26, 29), (
 AGE_BAND_LABELS = {"age_u22": "〜22歳", "age_23_25": "23〜25歳", "age_26_29": "26〜29歳", "age_30_33": "30〜33歳", "age_34p": "34歳〜"}
 # 年齢帯の目標人数を、隣の年齢帯と1人入れ替える確率
 AGE_BAND_SWAP_RATE = 0.5
+# 年齢帯の割合を、実在60球団の平均から、引いた1球団の割合へどれだけ寄せるか（0: 平均のまま、1: その球団のまま）
+AGE_BAND_TEAM_SPREAD = 0.9
+# 若手育成・ベテラン重視（年齢の傾きがある球団）
+AGE_BAND_TEAM_SPREAD_TILTED = 0.5
 # 選手格の目標人数（国内選手、投手・野手別）の端数の配り方に使う乱数
 CLASS_TARGET_NAMESPACE = "team_mode_class_targets_v1"
 # 型の目標人数（国内の野手全員・国内の先発）の端数の配り方に使う乱数
@@ -384,6 +388,14 @@ def real_age_band_shares() -> dict[str, float]:
     return {band: value / total for band, value in means.items()}
 
 
+def team_age_band_shares(rng: random.Random, spread: float) -> dict[str, float]:
+    """球団ごとの年齢帯の割合。実在60球団の1つを引き、平均からその球団の割合へ spread の分だけ寄せる。"""
+    mean = real_age_band_shares()
+    row = rng.choice(load_real_age_birth()["team_age_bands"])
+    total = sum(float(row[band]) for band in mean)
+    return {band: max(0.01, value + spread * (float(row[band]) / total - value)) for band, value in mean.items()}
+
+
 def age_band_tilts(base_items: list[tuple[int, float]], tilted_items: list[tuple[int, float]]) -> dict[str, float]:
     """年齢の重みを傾けたとき（若手育成・ベテラン重視）の、年齢帯ごとの重みの増減の比。"""
     base = {band: 0.0 for band, _low, _high in AGE_BANDS}
@@ -400,13 +412,14 @@ def age_band_targets(
     base_age_items: list[tuple[int, float]],
     tilted_age_items: list[tuple[int, float]],
     rng: random.Random,
+    shares: dict[str, float] | None = None,
 ) -> dict[str, int]:
     """国内選手の年齢帯ごとの目標人数を作る。
 
-    球団全体（外国人を含む）の年齢帯の割合を実在に合わせ、そこから先に作った外国人の分を引く。
+    球団全体（外国人を含む）の年齢帯の割合を shares（渡さなければ実在60球団の平均）に合わせ、そこから先に作った外国人の分を引く。
     若手育成・ベテラン重視の傾きは、年齢帯の割合にかける。最後に隣の年齢帯と1人入れ替えて揺らす。
     """
-    shares = real_age_band_shares()
+    shares = shares or real_age_band_shares()
     tilts = age_band_tilts(base_age_items, tilted_age_items)
     weighted = {band: shares[band] * tilts[band] for band in shares}
     whole = sum(weighted.values()) or 1.0

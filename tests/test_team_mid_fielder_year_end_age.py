@@ -10,7 +10,7 @@ class TestTeamMidFielderYearEndAge(unittest.TestCase):
     def test_legacy_seventh_year_boost_does_not_displace_sixth_year_high_school_fielder(self):
         # 外国人名DBによらず、既知の対象球団で球団生成v1の最終結果を確認する。
         with patch.object(foreign_names, "imported_db_ready", return_value=False):
-            team = app.generate_team(20318004, master=app.load_master_data())
+            team = app.generate_team(20300002, master=app.load_master_data())
 
         players = team["players"]
         years_and_ages = Counter(

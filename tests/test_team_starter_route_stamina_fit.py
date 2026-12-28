@@ -1,6 +1,7 @@
 from copy import deepcopy
 import pytest
 import app
+from generator import foreign_names
 from generator import team_starter_route_stamina_fit as fit
 
 
@@ -53,10 +54,12 @@ def test_other_cohorts_unchanged(kw):
 
 
 def test_full_team_only_stamina_changes(monkeypatch):
+    # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+    monkeypatch.setattr(foreign_names,"imported_db_ready",lambda *a,**k:False)
     master=app.load_master_data()
-    active=app.generate_team(20810101,master=master)
+    active=app.generate_team(20261016,master=master)
     monkeypatch.setattr(fit,"adjust",lambda *a,**k:None)
-    baseline=app.generate_team(20810101,master=master)
+    baseline=app.generate_team(20261016,master=master)
     flips=0
     for a,b in zip(active["players"],baseline["players"],strict=True):
         if a!=b:

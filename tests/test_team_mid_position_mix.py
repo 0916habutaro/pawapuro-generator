@@ -1,5 +1,7 @@
 import unittest
+from unittest.mock import patch
 
+from generator import foreign_names
 from generator import mid_position_mix as mm
 
 
@@ -13,6 +15,12 @@ def fielder(year, pos, *, route="大卒", number="35", hand="右投右打", apt=
 
 
 class MidPositionMixTest(unittest.TestCase):
+    def setUp(self):
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        no_db = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        no_db.start()
+        self.addCleanup(no_db.stop)
+
     def test_mid_college_second_keeps_route_and_aptitude(self):
         candidate = fielder(8, mm.THIRD, apt=((mm.SECOND, "○"),))
         not_fit = fielder(9, mm.THIRD, apt=((mm.SECOND, "△"),))
@@ -47,13 +55,12 @@ class MidPositionMixTest(unittest.TestCase):
 
     def test_roster_entry_point_combines_three_adjustments_without_touching_veterans(self):
         from collections import Counter
-        from unittest.mock import patch
         import app
 
         m = app.load_master_data()
         # 入団経路を役割・ポジションに合わせてから（年齢・年数・入団経路の偏り_2026-12-17.md の3）、捕手の組と
         # 中堅の守備位置の振り替え（ここでは11年目の外野手→一塁手）が同じ球団で起きる seed にした。
-        seed = 20300796
+        seed = 20301238
         with patch.object(app, "adjust_team_mid_position_mix"):
             before = app.generate_team(seed, master=m)
         after = app.generate_team(seed, master=m)
@@ -71,11 +78,10 @@ class MidPositionMixTest(unittest.TestCase):
         self.assertTrue(all(after["actual"][k]==v for k,v in after["targets"].items()))
 
     def test_roster_entry_point_can_reallocate_year11_outfield_to_first(self):
-        from unittest.mock import patch
         import app
 
         m=app.load_master_data()
-        seed=20300340
+        seed=20300023
         with patch.object(app, "adjust_team_mid_position_mix"):
             before = app.generate_team(seed, master=m)
         after = app.generate_team(seed, master=m)

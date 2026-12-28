@@ -133,6 +133,10 @@ def _team_record(team: dict[str, Any]) -> dict[str, Any]:
         "dom_age": mean([int(p.get("age") or 0) for p in domestic]),
         "avg_age": team_lib.average_age(players),
         **{f"comp_{key}": value for key, value in team["actual"].items()},
+        # 日本人投手の年齢と役割（〜22歳の投手・救援、26〜29歳の救援の人数）
+        "u22_pitchers": sum(int(p.get("age") or 0) <= 22 for p in domestic_pitchers),
+        "u22_relievers": sum(int(p.get("age") or 0) <= 22 and p.get("position") != "先発" for p in domestic_pitchers),
+        "mid_relievers": sum(26 <= int(p.get("age") or 0) <= 29 and p.get("position") != "先発" for p in domestic_pitchers),
         "closer_main": sum(p.get("closer_aptitude") == "◎" for p in players),
         "name_duplicates": len(players) - len({p["name"] for p in players}),
         "number_duplicates": len(numbers) - len(set(numbers)),
@@ -498,6 +502,11 @@ def describe(values: list[float]) -> dict[str, float]:
 
 # 年齢帯の判定から除くチームカラー（年齢構成を動かすカラーなので、実在の範囲から少しはみ出してよい。背番号補正_改修指示.md §6）
 AGE_COLORS = {"若手育成", "ベテラン重視"}
+# 年齢帯の人数の10%・90%点と、実在60球団の10%・90%点との差（人）。最小〜最大の判定だけだと、球団ごとの幅が狭すぎても合格になる
+AGE_BAND_PERCENTILE_TOLERANCE = 1.5
+# 日本人の〜22歳の投手のうち救援の割合（実在21%、2026年版33%）と、26〜29歳の救援の人数（実在5.95人）
+YOUNG_RELIEF_SHARE = (0.20, 0.35)
+MID_RELIEF_COUNT = (5.3, 6.6)
 
 
 def composition_compare(records: list[dict[str, Any]]) -> tuple[pd.DataFrame, Checks]:
@@ -515,6 +524,20 @@ def composition_compare(records: list[dict[str, Any]]) -> tuple[pd.DataFrame, Ch
         # 実在の最小〜最大（60チームの両端）なので、実在側の誤差は見ない
         C.add(f"{SCRIPT}.composition.{column}.p10", "実在", f"構成：{label}の10%が実在の最小以上", gen["10%"], real["最小"], None, section="構成", real=f"実在の最小 {real['最小']}")
         C.add(f"{SCRIPT}.composition.{column}.p90", "実在", f"構成：{label}の90%が実在の最大以下", gen["90%"], None, real["最大"], section="構成", real=f"実在の最大 {real['最大']}")
+        if column in age_columns:
+            tol = AGE_BAND_PERCENTILE_TOLERANCE
+            for key, name in (("p10", "10%"), ("p90", "90%")):
+                C.add(f"{SCRIPT}.composition.{column}.{key}_real", "実在", f"構成：{label}の{name}点が実在の{name}点±{tol}人", gen[name],
+                      real[name] - tol, real[name] + tol, section="構成", real=f"実在の{name}点 {real[name]}")
+    young = sum(r["u22_pitchers"] for r in records)
+    share = sum(r["u22_relievers"] for r in records) / young if young else math.nan
+    low, high = YOUNG_RELIEF_SHARE
+    C.add(f"{SCRIPT}.composition.relief_age.u22_share", "実在", f"構成：日本人の〜22歳の投手のうち救援の割合 {low:.0%}〜{high:.0%}", share, low, high,
+          section="構成", shown=f"{share:.1%}", real="実在 21%（2026年版 33%）")
+    middle = statistics.fmean(r["mid_relievers"] for r in records)
+    low, high = MID_RELIEF_COUNT
+    C.add(f"{SCRIPT}.composition.relief_age.26-29.mean", "実在", f"構成：日本人の26〜29歳の救援の人数（1球団の平均） {low}〜{high}人", middle, low, high,
+          section="構成", shown=f"{middle:.2f}人", real="実在 5.95人")
     return pd.DataFrame(rows), C
 
 

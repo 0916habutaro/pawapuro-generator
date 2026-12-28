@@ -37,6 +37,8 @@ from generator.team_low_pitch_low_control_fit import adjust as adjust_team_low_p
 from generator.team_average_hitter_contact_fit import adjust as adjust_team_average_hitter_contact_fit
 from generator.team_mid_left_starter_movement import adjust_team_mid_left_starter_movement
 from generator.team import (
+    AGE_BAND_TEAM_SPREAD,
+    AGE_BAND_TEAM_SPREAD_TILTED,
     CLASS_TARGET_NAMESPACE,
     COMPOSITION_ITEMS,
     PITCHER_ROLE_ORDER,
@@ -58,6 +60,7 @@ from generator.team import (
     real_composition_range,
     real_domestic_age_weights,
     round_expected_counts,
+    team_age_band_shares,
     team_composition_counts,
     team_rating_metrics,
     uniform_number_sort_key,
@@ -1399,7 +1402,10 @@ def generate_batting_throwing(rng: random.Random, role: str, position: str, cate
     if category == "架空球団用":
         return generate_fictional_batting_throwing(rng, role, position)
     if category == "ドラフト候補用":
-        return generate_fictional_batting_throwing(rng, role, position, DRAFT_PITCHER_LEFT_THROW_RATE, DRAFT_FIELDER_LEFT_THROW_RATE)
+        return generate_fictional_batting_throwing(
+            rng, role, position, DRAFT_PITCHER_LEFT_THROW_RATE, DRAFT_FIELDER_LEFT_THROW_RATE,
+            first_base_left_rate=DRAFT_FIELDER_LEFT_THROW_RATE, first_base_bat_weights=FICTIONAL_BAT_SIDE_WEIGHTS["一塁手"],
+        )
     if role == "投手":
         throw_weights = [("右投", 68), ("左投", 32)]
     elif position in ("一塁手", "外野手"):
@@ -1418,6 +1424,9 @@ def generate_batting_throwing(rng: random.Random, role: str, position: str, cate
 # 左投げは一塁手・外野手だけ。右投げ野手の左打ちの割合はポジションで大きく違う。
 FICTIONAL_PITCHER_LEFT_THROW_RATE = 0.31
 FICTIONAL_FIELDER_LEFT_THROW_RATE = 0.145
+# 架空球団用の一塁手。左投げは少なく（実在2.9%）、その分の左打ちを右投げに足す。ドラフト候補用は外野手と同じ左投げの割合と、下の表の一塁手を使う
+FICTIONAL_FIRST_BASE_LEFT_THROW_RATE = 0.03
+FICTIONAL_FIRST_BASE_BAT_SIDE_WEIGHTS = [("右打", 73), ("左打", 27)]
 FICTIONAL_BAT_SIDE_WEIGHTS = {
     "投手_右投": [("右打", 80), ("左打", 19), ("両打", 1)],
     "投手_左投": [("左打", 98), ("右打", 2)],
@@ -1441,16 +1450,20 @@ def generate_fictional_batting_throwing(
     position: str,
     pitcher_left_rate: float = FICTIONAL_PITCHER_LEFT_THROW_RATE,
     fielder_left_rate: float = FICTIONAL_FIELDER_LEFT_THROW_RATE,
+    *,
+    first_base_left_rate: float = FICTIONAL_FIRST_BASE_LEFT_THROW_RATE,
+    first_base_bat_weights: list[tuple[str, int]] = FICTIONAL_FIRST_BASE_BAT_SIDE_WEIGHTS,
 ) -> str:
     # 既存seedの後続系列を保つため、従来どおり乱数を2回だけ使う。
     if role == "投手":
         throwing = weighted_choice(rng, [("右投", 1 - pitcher_left_rate), ("左投", pitcher_left_rate)])
         key = f"投手_{throwing}"
     else:
-        left_rate = fielder_left_rate if position in ("一塁手", "外野手") else 0.0
+        left_rate = {"一塁手": first_base_left_rate, "外野手": fielder_left_rate}.get(position, 0.0)
         throwing = weighted_choice(rng, [("右投", 1 - left_rate), ("左投", left_rate)])
         key = "野手_左投" if throwing == "左投" else position
-    bat_side = weighted_choice(rng, FICTIONAL_BAT_SIDE_WEIGHTS.get(key, FICTIONAL_BAT_SIDE_WEIGHTS["三塁手"]))
+    weights = first_base_bat_weights if key == "一塁手" else FICTIONAL_BAT_SIDE_WEIGHTS.get(key, FICTIONAL_BAT_SIDE_WEIGHTS["三塁手"])
+    bat_side = weighted_choice(rng, weights)
     return f"{throwing}{bat_side}"
 
 def seed_batch_rng() -> random.Random:
@@ -10731,6 +10744,7 @@ def advance_foreign_import_roster_year(
 TEAM_MODE_YOUNG_SS_NAMESPACE = "team_mode_young_ss_target_v2"
 TEAM_MODE_DOMESTIC_NAMESPACE = "team_mode_domestic_players_v1"
 TEAM_MODE_AGE_BAND_NAMESPACE = "team_mode_age_band_v1"
+TEAM_MODE_AGE_BAND_SHARES_NAMESPACE = "team_mode_age_band_team_shares_v1"
 # 選手格・年齢帯・型の残り人数に合わせて候補を間引く乱数（下の slot_accepts を参照）
 TEAM_MODE_CLASS_ACCEPT_NAMESPACE = "team_mode_class_accept_v1"
 # 条件をゆるめる段階（0: すべての条件、1: 型をゆるめる、2: 選手格も、3: 左右も、4: 年齢帯も、5: 役割・ポジションもゆるめる）
@@ -10739,6 +10753,13 @@ TEAM_MODE_RELAX_TYPE, TEAM_MODE_RELAX_CLASS, TEAM_MODE_RELAX_HAND, TEAM_MODE_REL
 # 選手格の先読み: 残りの選手格を残りの年齢帯に割り当てられる見込みが無くなる候補は採らない。
 # 年齢帯の中でその選手格になる確率がこれより低い組み合わせ（若い年齢帯のスター級など）は、割り当て先に数えない
 TEAM_MODE_CLASS_BAND_MIN_SHARE = 0.02
+# 枠ごとの年齢帯の採りやすさ（書いていない年齢帯は1.0）。先発は救援より先に作るので、先発が若手を多く採ると救援の若手が減る
+TEAM_SLOT_AGE_TILT = {
+    "野手": {"age_26_29": 0.90},
+    "先発": {"age_23_25": 0.70, "age_26_29": 0.48, "age_30_33": 0.50, "age_34p": 0.55},
+}
+# 年数の人数の上限（年数の下限・上限・人数。実在60球団の90%点）。左右の条件をゆるめる段階からは見ない
+TEAM_TENURE_SOFT_CAPS = ((9, 11, 12), (16, 99, 4))
 
 
 @dataclass
@@ -12819,14 +12840,14 @@ def generate_team(
                         result["players"], ability_numeric_value=ability_numeric_value, ability=ability,
                     )
                     team_foreign_aptitude_fit.adjust(result["players"], make_sub_rng=make_sub_rng)
-                    # 球団の集計のうち、いま変えた適性の人数だけを数え直す
-                    result["actual"]["closer_aptitude"] = team_composition_counts(result["players"])["closer_aptitude"]
                     # 能力の両端を実在の幅に収める。最終段のいちばん最後（ほかの処理を足すときは、これより前に入れる）
                     team_ability_range_fit.adjust(
                         result["players"], make_sub_rng=make_sub_rng,
                         ability_numeric_value=ability_numeric_value, ability=ability,
                         set_pitcher_speed=set_pitcher_speed,
                     )
+                    # 外国人の年齢・打席・適性などは _generate_team_once のあとで変わるので、確定した選手で人数を数え直す
+                    result["actual"] = team_composition_counts(result["players"])
                 return result
             except tenure_floor.TenureMinimumError:
                 if attempt == 7:
@@ -13014,9 +13035,20 @@ def _generate_team_once(
     pitcher_slots, left_target, fielder_slots = subtract_foreign_from_targets(targets, foreign_players)
     domestic_count = sum(pitcher_slots.values()) + sum(fielder_slots.values())
     age_rng = make_sub_rng(team_seed, TEAM_MODE_AGE_BAND_NAMESPACE)
+    foreign_counts = team_composition_counts(foreign_players)
+    age_shares = None
+    if roster_version == "v1":
+        # 外国人の野手の年齢は最終段で少し動く。日本人の目標は、動いたあとの年齢を引いて決める
+        foreign_counts = team_composition_counts(
+            [{**p, "age": team_foreign_age_tenure_fit.fitted_age(p, make_sub_rng)} for p in foreign_players]
+        )
+        age_shares = team_age_band_shares(
+            make_sub_rng(team_seed, TEAM_MODE_AGE_BAND_SHARES_NAMESPACE),
+            AGE_BAND_TEAM_SPREAD_TILTED if profile.age_slope else AGE_BAND_TEAM_SPREAD,
+        )
     age_targets = age_band_targets(
-        domestic_count, team_composition_counts(foreign_players),
-        TEAM_ROSTER_AGE_WEIGHTS, profile.age_weight_items(TEAM_ROSTER_AGE_WEIGHTS), age_rng,
+        domestic_count, foreign_counts,
+        TEAM_ROSTER_AGE_WEIGHTS, profile.age_weight_items(TEAM_ROSTER_AGE_WEIGHTS), age_rng, age_shares,
     )
 
     # 3. 国内の選手格の目標人数（投手・野手別）。期待値は戦力レベル・カラーの倍率と年齢帯の目標人数から計算する
@@ -13126,6 +13158,12 @@ def _generate_team_once(
             if rate < 1 and pitch_slot_rng.random() >= rate:
                 return False
 
+        if roster_version == "v1" and not (early or final) and level < TEAM_MODE_RELAX_HAND:
+            year = int(info.get("npb_years") or 0)
+            for low, high, cap in TEAM_TENURE_SOFT_CAPS:
+                if low <= year <= high and sum(low <= int(p.get("npb_years") or 0) <= high for p in domestic_players) >= cap:
+                    return False
+
         if level < TEAM_MODE_RELAX_HAND and slot.role == "投手" and not early:
             is_left = str(info.get("batting_throwing", "")).startswith("左投")
             # 残りの左投手枠が残りの投手枠と同じなら左投げに、左投手が目標に達したら右投げに限定する
@@ -13150,6 +13188,8 @@ def _generate_team_once(
                 # 最後の数人の抽選が長くなる。残り人数 ÷ 出やすさ に比例する確率で採り、残りの目標から順に引くのと同じにする
                 band = age_band_of(int(info.get("age") or 0))
                 rate = remaining_ratio(class_remaining[slot.role], natural_class[slot.role], player_class) * remaining_ratio(age_remaining, natural_band, band)
+                if roster_version == "v1":
+                    rate *= TEAM_SLOT_AGE_TILT.get("野手" if slot.role == "野手" else slot.group, {}).get(band, 1.0)
                 if accept_rng.random() >= rate:
                     return False
         if final and not type_accepts(info, slot, level, thin=False):
@@ -13306,7 +13346,6 @@ def _generate_team_once(
             domestic_players, make_sub_rng=make_sub_rng, ability_numeric_value=ability_numeric_value, ability=ability,
         )
 
-    foreign_counts = team_composition_counts(foreign_players)
     effective_targets = {
         "total": targets["total"],
         "pitchers": targets["pitchers"],

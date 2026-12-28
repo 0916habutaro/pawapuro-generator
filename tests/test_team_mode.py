@@ -17,7 +17,7 @@ import app  # noqa: E402
 from generator import team as team_lib  # noqa: E402
 
 BASELINE_PATH = TESTS_DIR / "fixtures" / "generate_player_baseline.json"
-TEAM_SEEDS = (20261001, 7, 123456789)
+TEAM_SEEDS = (20261016, 7, 123456789)
 
 
 def fingerprint(value):

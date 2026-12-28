@@ -3,6 +3,7 @@ from copy import deepcopy
 from unittest.mock import patch
 
 import app
+from generator import foreign_names
 from generator.tenure_floor import tenure_excess, tenure_shortfall
 from generator.young_left_starter_slots import left_starter_slot_options
 
@@ -56,8 +57,10 @@ class InitialThirdYearLeftTests(unittest.TestCase):
             if new is not None:
                 hits.append((deepcopy(original),deepcopy(new)))
             return new
-        with patch.object(app,"draw_team_third_year_left_starter_slot",side_effect=record):
-            team=app.generate_team(20327005,master=master)
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        with (patch.object(foreign_names,"imported_db_ready",return_value=False),
+              patch.object(app,"draw_team_third_year_left_starter_slot",side_effect=record)):
+            team=app.generate_team(20300008,master=master)
         self.assertEqual(len(hits),1)
         p,q=hits[0]
         self.assertEqual(q["npb_years"],3)
@@ -68,7 +71,7 @@ class InitialThirdYearLeftTests(unittest.TestCase):
             self.assertEqual(p[k],q[k],k)
         natural=app.generate_player(
             "投手","架空球団用",master,seed=q["seed"],
-            team_profile=app.build_team_profile(20327005),
+            team_profile=app.build_team_profile(20300008),
             team_career=(q["npb_years"],q["entry_route"]),
         )
         for k in ("age","nationality","batting_throwing","npb_years","position","entry_route",
