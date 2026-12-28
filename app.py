@@ -129,6 +129,7 @@ from generator import team_young_college_catcher_defense_fit
 from generator import team_prime_catcher_depth_fit
 from generator import team_prime_catcher_fielding_restore
 from generator import team_ability_range_fit
+from generator import team_foreign_aptitude_fit
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
 from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
@@ -12817,6 +12818,9 @@ def generate_team(
                     team_prime_catcher_fielding_restore.finalize(
                         result["players"], ability_numeric_value=ability_numeric_value, ability=ability,
                     )
+                    team_foreign_aptitude_fit.adjust(result["players"], make_sub_rng=make_sub_rng)
+                    # 球団の集計のうち、いま変えた適性の人数だけを数え直す
+                    result["actual"]["closer_aptitude"] = team_composition_counts(result["players"])["closer_aptitude"]
                     # 能力の両端を実在の幅に収める。最終段のいちばん最後（ほかの処理を足すときは、これより前に入れる）
                     team_ability_range_fit.adjust(
                         result["players"], make_sub_rng=make_sub_rng,
@@ -17291,7 +17295,12 @@ def load_team_players(team_id: int) -> list[dict[str, Any]]:
 
 
 def team_pitcher_role(player: dict[str, Any]) -> str:
-    """投手の主役割（先発・中継ぎ・抑え）。球団分析の投手役割（先発・救援）に使う。"""
+    """投手の主役割（先発・中継ぎ・抑え）。球団分析の投手役割（先発・救援）に使う。
+
+    先発と抑えがどちらも◎なら、ポジションが先発の投手は先発にする（外国人の先発に、抑えも◎の投手がいる）。
+    """
+    if player.get("position") == "先発" and player.get("starter_aptitude") == "◎":
+        return "先発"
     return primary_pitcher_role({key: player.get(key) for key in PITCHER_APTITUDE_KEYS})
 
 

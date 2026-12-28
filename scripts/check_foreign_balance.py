@@ -61,6 +61,10 @@ REAL_FIELDER = {
     "走力": 59.49, "走力_2022": 57.61, "走力（外野手）": 63.93, "走力（遊撃手）": 72.85,  # 外野手・遊撃手の判定は2022〜2026年版
     "走力（外野手）_2024": 65.86, "走力（遊撃手）_2024": 76.56, "年齢": round(REAL_FOREIGN_FIELDER_AGE[0], 2), "ミートSD": 12.16, "パワーSD": 11.52,
 }
+# 球団生成の外国人投手の起用適性の◎の組（洗い出し結果_2026-12-27_改修指示.md PR 2。実在2024〜2026年版）。個別生成には使わない
+REAL_APTITUDE = {"先": 0.092, "先中": 0.328, "先中抑": 0.053, "中": 0.214, "中抑": 0.313}
+APTITUDE_TOLERANCE = 0.08
+APTITUDE_COLUMNS = {"先": "starter_aptitude", "中": "reliever_aptitude", "抑": "closer_aptitude"}
 
 # ---------------------------------------------------------------- 共通
 
@@ -373,9 +377,18 @@ def ability_link_real_errors(prefix, role):
     return {**rank_ability.foreign_real_errors(prefix, role), **special_ability_link.foreign_real_errors(prefix, role)}
 
 
+def aptitude_rows(R, df):
+    """起用適性の◎の組の割合（球団生成の外国人投手）。"""
+    marks = {label: df[column].eq("◎") for label, column in APTITUDE_COLUMNS.items()}
+    sets = pd.DataFrame(marks).apply(lambda row: "".join(label for label in marks if row[label]), axis=1)
+    for name, real in REAL_APTITUDE.items():
+        R.pct("起用適性の◎の組", name, sets.eq(name).mean(), round(max(0.0, real - APTITUDE_TOLERANCE), 3), round(real + APTITUDE_TOLERANCE, 3), pct(real))
+
+
 def check_team_pitchers(df):
     R = Result(f"{SCRIPT}.team.pitcher")
     real_pitcher_rows(R, df)
+    aptitude_rows(R, df)
     ability_link_rows(R, df, "投手")
     return R
 
