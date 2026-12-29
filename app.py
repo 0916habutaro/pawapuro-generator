@@ -31,7 +31,7 @@ from generator.foreign_names import generate_foreign_profile, name_group_display
 from generator.mid_right_slow_starter import adjust_team_mid_right_slow_starter
 from generator.team_mid_right_starter_recovery import adjust as adjust_mid_right_starter_recovery
 from generator.team_veteran_outfielder_fielding import adjust as adjust_veteran_outfielder_fielding
-from generator.rating import player_rating, ranked_points
+from generator.rating import pitcher_rating, player_rating, ranked_points
 from generator.team_low_pitch_command_fit import adjust as adjust_team_low_pitch_command_fit
 from generator.team_low_pitch_low_control_fit import adjust as adjust_team_low_pitch_low_control_fit
 from generator.team_average_hitter_contact_fit import adjust as adjust_team_average_hitter_contact_fit
@@ -134,6 +134,7 @@ from generator import team_prime_catcher_fielding_restore
 from generator import team_ability_range_fit
 from generator import team_foreign_aptitude_fit
 from generator import team_catcher_age_curve_fit, team_entry_route_fit, team_rookie_spread_fit
+from generator import team_pitcher_age_role_fit, team_starter_rating_shape_fit
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
 from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
@@ -12880,6 +12881,20 @@ def generate_team(
                     team_catcher_age_curve_fit.adjust(
                         result["players"], make_sub_rng=make_sub_rng,
                         ability_numeric_value=ability_numeric_value, ability=ability,
+                    )
+                    team_pitcher_age_role_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, ability=ability,
+                        pitcher_speed_value=pitcher_speed_value, set_pitcher_speed=set_pitcher_speed,
+                        primary_breaking_balls=primary_breaking_balls, primary_total_movement=primary_total_movement,
+                        pitch_movement=pitch_movement, breaking_by_name=BREAKING_BY_NAME,
+                    )
+                    team_starter_rating_shape_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng, pitcher_rating=pitcher_rating,
+                        ability_numeric_value=ability_numeric_value, ability=ability,
+                        pitcher_speed_value=pitcher_speed_value, set_pitcher_speed=set_pitcher_speed,
+                        primary_breaking_balls=primary_breaking_balls, primary_total_movement=primary_total_movement,
+                        pitch_movement=pitch_movement, breaking_by_name=BREAKING_BY_NAME,
                     )
                     team_entry_route_fit.adjust(
                         result["players"], make_sub_rng=make_sub_rng,

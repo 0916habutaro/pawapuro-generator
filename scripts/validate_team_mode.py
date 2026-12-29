@@ -45,6 +45,7 @@ from generator.rating import player_rating  # noqa: E402
 from generator.real_data import attach_real_details, real_player_to_rating_dict  # noqa: E402
 
 import career_profile  # noqa: E402
+import pitcher_profile  # noqa: E402
 import check_age_profile  # noqa: E402
 import checklib  # noqa: E402
 from checklib import Checks  # noqa: E402
@@ -155,6 +156,7 @@ def _team_record(team: dict[str, Any]) -> dict[str, Any]:
             for p in domestic if p.get("nationality") == "日本"
         ],
         "profile_rows": [row for row in map(career_profile.player_row, players) if row],
+        "pitcher_profile_row": pitcher_profile.team_row(players),
         "tenure_rows": [
             {"role": p.get("role"), "years": int(p.get("npb_years") or 0)}
             for p in players if tenure_floor.is_counted(p)
@@ -1214,6 +1216,9 @@ def build(data: dict[str, list[dict[str, Any]]], real: dict[str, Any]) -> tuple[
     # --- 1年目・捕手の年齢・社会人と独立
     tables["profile"], profile_checks = career_profile.evaluate([row for r in main_records for row in r.get("profile_rows", [])], f"{SCRIPT}.profile")
     C.extend(profile_checks)
+    # --- 投手の年齢×役割・先発の上位
+    tables["pitcher_profile"], pitcher_checks = pitcher_profile.evaluate([r["pitcher_profile_row"] for r in main_records if "pitcher_profile_row" in r], f"{SCRIPT}.pitcher_profile")
+    C.extend(pitcher_checks)
     # --- プロ年数
     tables["tenure"], tenure_checks = tenure_tables(main_records)
     C.extend(tenure_checks)
@@ -1407,6 +1412,9 @@ def main() -> None:
         f"## {career_profile.SECTION}", "",
         "実在は2024〜2026年版の日本人。範囲は、実在との差が改修前（`洗い出し結果_2026-12-27_改修指示.md` PR 5）以下になる幅。", "",
         to_markdown(tables["profile"]), "",
+        f"## {pitcher_profile.SECTION}", "",
+        "番手・査定425以上・コントロール80以上は外国人を含む全投手、年齢の項目は日本人だけ。範囲は、実在との差が改修前（`洗い出し結果_2026-12-27_改修指示.md` PR 6）以下になる幅（査定425以上は指示書の範囲）。", "",
+        to_markdown(tables["pitcher_profile"]), "",
         f"## {TENURE_SECTION}", "",
         "実在は2022〜2026年版60チームの日本人（年数が空欄の選手を除く）。割合は球団ごとの割合の平均（%）、人数は1球団あたり。", "",
         to_markdown(tables["tenure"]), "",
