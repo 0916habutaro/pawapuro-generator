@@ -133,6 +133,7 @@ from generator import team_prime_catcher_depth_fit
 from generator import team_prime_catcher_fielding_restore
 from generator import team_ability_range_fit
 from generator import team_foreign_aptitude_fit
+from generator import team_catcher_age_curve_fit, team_entry_route_fit, team_rookie_spread_fit
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
 from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
@@ -7645,8 +7646,9 @@ FICTIONAL_TRAJECTORY_AGE_RANGE = (20.5, 34.5, 26.5)  # 年齢の下限・上限�
 FICTIONAL_TRAJECTORY_SPEED_SLOPE = -0.27  # 走力1あたり
 FICTIONAL_TRAJECTORY_SPEED_CENTER = 65
 # 年齢・走力の傾きを入れても、ポジションごとの弾道の平均が変わらないようにする分（全年齢）
+# 三塁手は、指示書の +1.0 だと平均が 3.12（実在3.01）まで上がり弾道2が減りすぎたので、−1.0 にしてある。
 FICTIONAL_TRAJECTORY_LINK_SHIFTS = {
-    "捕手": -5.7, "一塁手": -2.5, "二塁手": 0.6, "三塁手": 1.0, "遊撃手": -1.7, "外野手": 0.8,
+    "捕手": -5.7, "一塁手": -2.5, "二塁手": 0.6, "三塁手": -1.0, "遊撃手": -1.7, "外野手": 0.8,
 }
 # パワーの年齢ごとのずらし（年齢・足す値。間は直線）。実在は23〜25歳がもう少し高く、30〜33歳がやや低い。
 FICTIONAL_POWER_AGE_SHIFTS = [(21, 0.0), (23, 2.0), (25, 2.0), (27, 0.0), (29, 0.0), (30, -1.3), (33, -1.3), (34, 0.0)]
@@ -12866,6 +12868,27 @@ def generate_team(
                         result["players"], ability_numeric_value=ability_numeric_value, ability=ability,
                     )
                     team_foreign_aptitude_fit.adjust(result["players"], make_sub_rng=make_sub_rng)
+                    team_rookie_spread_fit.adjust(
+                        result["players"], ability_master.abilities, make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, ability=ability,
+                        primary_breaking_balls=primary_breaking_balls, primary_total_movement=primary_total_movement,
+                        reduce_primary_total_movement=reduce_primary_total_movement,
+                        remove_extra_primary_pitches=remove_extra_primary_pitches,
+                        enforce_second_pitch_movement_order=enforce_second_pitch_movement_order,
+                        special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
+                    )
+                    team_catcher_age_curve_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, ability=ability,
+                    )
+                    team_entry_route_fit.adjust(
+                        result["players"], make_sub_rng=make_sub_rng,
+                        ability_numeric_value=ability_numeric_value, ability=ability,
+                        primary_total_movement=primary_total_movement,
+                        reduce_primary_total_movement=reduce_primary_total_movement,
+                        enforce_second_pitch_movement_order=enforce_second_pitch_movement_order,
+                        special_count_bounds=special_count_bounds, is_countable_special=is_countable_special,
+                    )
                     # 能力の両端を実在の幅に収める。最終段のいちばん最後（ほかの処理を足すときは、これより前に入れる）
                     team_ability_range_fit.adjust(
                         result["players"], make_sub_rng=make_sub_rng,

@@ -53,9 +53,11 @@ def test_speed_threshold_crossings_keep_unrelated_draws():
 def test_team_generation_keeps_roster_and_other_abilities():
     master = app.load_master_data()
     seed = 20261016
-    # 最終段の上限・下限は補正後の走力も縮める。ここは走力の補正だけを比べるので、前後とも止める。
+    # 最終段の1年目・独立の仕上げはミート・走力を動かし、上限・下限は補正後の走力も縮める。
+    # ここは走力の補正だけを比べるので、前後とも止める。
     # 外国人名DBの有無で球団が変わらないように、DBなしに固定する。
-    with patch.object(foreign_names, "imported_db_ready", return_value=False), patch.object(app.team_ability_range_fit, "adjust"):
+    with patch.object(foreign_names, "imported_db_ready", return_value=False), patch.object(app.team_ability_range_fit, "adjust"), \
+            patch.object(app.team_rookie_spread_fit, "adjust"), patch.object(app.team_entry_route_fit, "adjust"):
         with patch.object(app, "fictional_outfield_speed", side_effect=lambda speed, *_: speed):
             before = app.generate_team(seed, master=master)["players"]
         after = app.generate_team(seed, master=master)["players"]
