@@ -3,6 +3,7 @@ import pytest
 import app
 from generator import foreign_names
 from generator import team_starter_route_stamina_fit as fit
+from generator import team_pitcher_age_role_fit, team_starter_rating_shape_fit
 
 
 class Rng:
@@ -54,6 +55,9 @@ def test_other_cohorts_unchanged(kw):
 
 
 def test_full_team_only_stamina_changes(monkeypatch):
+    # 最終段の投手の仕上げは能力・変化量・特能を見て動くので、比べるときは前後とも止める
+    for stage in (team_pitcher_age_role_fit, team_starter_rating_shape_fit):
+        monkeypatch.setattr(stage, "adjust", lambda *a, **k: None)
     # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
     monkeypatch.setattr(foreign_names,"imported_db_ready",lambda *a,**k:False)
     master=app.load_master_data()

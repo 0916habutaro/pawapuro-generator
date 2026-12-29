@@ -3,6 +3,7 @@ from copy import deepcopy
 import pytest
 import app
 from generator import team_total_pitch_count_fit as fit
+from generator import team_pitcher_age_role_fit, team_starter_rating_shape_fit
 
 
 def ball(name, movement, second=False):
@@ -105,6 +106,9 @@ def test_real_pitch_tables_only_choose_legal_new_direction(hand,foreign):
 
 
 def test_full_team_hook_changes_only_pitches(monkeypatch):
+    # 最終段の投手の仕上げは能力・変化量・特能を見て動くので、比べるときは前後とも止める
+    for stage in (team_pitcher_age_role_fit, team_starter_rating_shape_fit):
+        monkeypatch.setattr(stage, "adjust", lambda *a, **k: None)
     master=app.load_master_data()
     active=app.generate_team(20530101,master=master)
     monkeypatch.setattr(fit,"adjust",lambda *a,**k:None)
