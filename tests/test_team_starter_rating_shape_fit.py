@@ -5,7 +5,8 @@ import pytest
 
 import app
 from generator import (
-    team_ability_range_fit, team_entry_route_fit, team_pitcher_age_role_fit, team_rookie_spread_fit, team_starter_rating_shape_fit as fit,
+    team_ability_range_fit, team_entry_route_fit, team_pitcher_age_role_fit, team_rookie_spread_fit, team_special_finish_fit,
+    team_starter_rating_shape_fit as fit,
 )
 from generator.rating import pitcher_rating
 from test_team_pitcher_age_role_fit import pitcher as base_pitcher
@@ -132,6 +133,8 @@ def test_generate_team_changes_only_the_targets(monkeypatch):
                 originals[module](*args, **kwargs)
         return adjust
 
+    # 特能の仕上げ（PR 7）は能力を見て動くので、比べるときは前後とも止める
+    monkeypatch.setattr(team_special_finish_fit, "adjust", lambda *args, **kwargs: None)
     changed = 0
     for seed in range(1, 4):
         teams = {}

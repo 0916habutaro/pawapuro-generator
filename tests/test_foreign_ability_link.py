@@ -11,6 +11,7 @@ import math
 import statistics
 
 import app
+from generator import team_special_finish_fit
 
 MASTER = app.load_master_data()
 SEEDS = range(1, 401)
@@ -155,7 +156,7 @@ def test_conflicting_special_is_swapped_only_when_it_fits_less(monkeypatch):
     # 「矛盾の付け替え」は助っ人外国人用だけ（架空球団用の日本人・ドラフト候補用は false）
     tables = app.load_fictional_ability_special_link()
     assert {part: table_.get("矛盾の付け替え") for part, table_ in tables.items()} == {
-        app.FICTIONAL_ABILITY_SPECIAL_LINK_PART: False, PART: True, app.DRAFT_ABILITY_SPECIAL_LINK_PART: False}
+        app.FICTIONAL_ABILITY_SPECIAL_LINK_PART: False, PART: True, app.DRAFT_ABILITY_SPECIAL_LINK_PART: False, team_special_finish_fit.PART: False}
 
 
 def test_foreign_link_draws_once_per_special(monkeypatch):

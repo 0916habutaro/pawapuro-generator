@@ -2,7 +2,7 @@ from copy import deepcopy
 import pytest
 import app
 from generator import team_age_ability_fit as fit
-from generator import team_pitcher_age_role_fit, team_starter_rating_shape_fit
+from generator import team_pitcher_age_role_fit, team_special_finish_fit, team_starter_rating_shape_fit
 
 
 class Rng:
@@ -64,8 +64,8 @@ def test_protect_weak_power():
 
 
 def test_full_team_changes_only_abilities(monkeypatch):
-    # 最終段の投手の仕上げは能力・変化量・特能を見て動くので、比べるときは前後とも止める
-    for stage in (team_pitcher_age_role_fit, team_starter_rating_shape_fit):
+    # 最終段の投手と特能の仕上げは能力・変化量・特能を見て動くので、比べるときは前後とも止める
+    for stage in (team_pitcher_age_role_fit, team_starter_rating_shape_fit, team_special_finish_fit):
         monkeypatch.setattr(stage, "adjust", lambda *a, **k: None)
     master=app.load_master_data()
     actual=app.generate_team(21200101,master=master)

@@ -3,7 +3,7 @@ from copy import deepcopy
 import pytest
 
 import app
-from generator import team_crossfire_early_fit as fit
+from generator import team_crossfire_early_fit as fit, team_pitcher_age_role_fit, team_special_finish_fit, team_starter_rating_shape_fit
 
 
 @pytest.mark.parametrize("years,speed,result", [(0,144,1), (3,None,1), (1,145,.30), (4,146,.55),
@@ -54,6 +54,9 @@ def test_rebuilt_proposal_replaces_old_and_is_optional():
 
 def test_roster_tenure_rebuild_has_no_side_effect(monkeypatch):
     master=app.load_master_data()
+    # 最終段の投手と特能の仕上げは特能の数・査定を見て動くので、比べるときは前後とも止める
+    for stage in (team_pitcher_age_role_fit, team_starter_rating_shape_fit, team_special_finish_fit):
+        monkeypatch.setattr(stage, "adjust", lambda *a, **k: None)
     corrected=app.generate_team(20388011,master=master)
     monkeypatch.setattr(fit,"weight",lambda *_:1.0)
     baseline=app.generate_team(20388011,master=master)
