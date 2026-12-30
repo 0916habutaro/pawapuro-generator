@@ -27,7 +27,9 @@ from typing import Any
 
 APP_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP_DIR))
+sys.path.insert(0, str(APP_DIR / "scripts"))
 
+import checklib  # noqa: E402,F401  Windows でも表示の文字を出せるようにする
 from generator.team_special_finish_fit import PART, eligible  # noqa: E402
 
 TABLE_PATH = APP_DIR / "data" / "config" / "fictional_ability_special_link.json"
@@ -106,7 +108,7 @@ def main() -> None:
         print(f"  {name} {segment}: {entry['p']}→{p}、{entry['M']}→{m}")
         entry.update(p=p, M=m)
     if args.teams == OFFICIAL_TEAMS or args.write:
-        TABLE_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        TABLE_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
         print(f"書き出しました: {TABLE_PATH}")
     else:
         print("途中確認用なので書き込んでいません（--write で書く）")
