@@ -147,21 +147,21 @@ check_age_profile.team.pitcher.n_pos.age_corr,実在,0.3720033618,0.006777623363
 check_age_profile.team.pitcher.n_pos.band_diff_max,実在,0.2166549981,0.03475035593
 check_age_profile.team.pitcher.rk_a,実在,0.01543170514,0.001022577609
 check_age_profile.team.pitcher.rk_g,実在,0.01275347532,0.0007974330597
-check_age_profile.team.pitcher.rk_hi.band21,実在,0.06824754193,0.006944000055
-check_age_profile.team.pitcher.rk_hi.band30,実在,0.679891093,0.0144491017
-check_age_profile.team.pitcher.rk_pts.age_corr,実在,0.2635887355,0.007641897782
-check_age_profile.team.pitcher.rk_pts.band_diff_max,実在,0.6635802469,0.1181247079
-check_age_profile.team.pitcher.rk_pts.sd_band21,実在,6.250908134,0.1153159694
-check_age_profile.team.pitcher.rk_pts.sd_old_max,実在,9.336896547,0.1284513627
-check_age_profile.team.pitcher.rk_pts.sd_old_min,実在,8.662696099,0.09141647398
-check_age_profile.team.pitcher.young.20〜21.class_order,設計,30.17222018,2.01771583
+check_age_profile.team.pitcher.rk_hi.band21,実在,0.1093117409,0.007586588784
+check_age_profile.team.pitcher.rk_hi.band30,実在,0.6647218981,0.01424333193
+check_age_profile.team.pitcher.rk_pts.age_corr,実在,0.201365799,0.007959961977
+check_age_profile.team.pitcher.rk_pts.band_diff_max,実在,1.542379958,0.2495150943
+check_age_profile.team.pitcher.rk_pts.sd_band21,実在,6.355949227,0.1054157411
+check_age_profile.team.pitcher.rk_pts.sd_old_max,実在,9.436771378,0.1360220148
+check_age_profile.team.pitcher.rk_pts.sd_old_min,実在,8.599200072,0.08980398194
+check_age_profile.team.pitcher.young.20〜21.class_order,設計,30.07532523,2.008190499
 check_age_profile.team.pitcher.young.20〜21.control.mean,実在,46.88138528,0.2750735271
 check_age_profile.team.pitcher.young.20〜21.control.sd,実在,10.85802301,0.1559254801
 check_age_profile.team.pitcher.young.20〜21.speed.mean,実在,150.8917749,0.101304639
 check_age_profile.team.pitcher.young.20〜21.speed.sd,実在,3.490947921,0.0759810265
 check_age_profile.team.pitcher.young.20〜21.stamina.mean,実在,45.14025974,0.1483566712
 check_age_profile.team.pitcher.young.20〜21.stamina.sd,実在,6.21936359,0.1197857366
-check_age_profile.team.pitcher.young.〜19.class_order,設計,18.12150538,3.732717248
+check_age_profile.team.pitcher.young.〜19.class_order,設計,18.35053763,3.689853259
 check_age_profile.team.pitcher.young.〜19.control.mean,実在,44.34494774,0.3642522233
 check_age_profile.team.pitcher.young.〜19.control.sd,実在,10.13432475,0.1934667704
 check_age_profile.team.pitcher.young.〜19.mvmax.mean,実在,2.655052265,0.02124553228
@@ -1026,39 +1026,39 @@ check_foreign_balance.team.pitcher.起用適性の◎の組.中抑,実在,0.2918
 check_foreign_balance.team.pitcher.起用適性の◎の組.先,実在,0.1115241636,0.008370359809
 check_foreign_balance.team.pitcher.起用適性の◎の組.先中,実在,0.3039033457,0.0134473526
 check_foreign_balance.team.pitcher.起用適性の◎の組.先中抑,実在,0.04832713755,0.006647232023
-check_pitcher_control.control_hand.先発・右 平均,実在,53.9207952,0.1918991018
-check_pitcher_control.control_hand.先発・左 平均,実在,55.098922,0.3265212194
-check_pitcher_control.control_hand.左右差（左−右） 先発,実在,1.1781268,0.3709569606
-check_pitcher_control.control_hand.左右差（左−右） 救援,実在,-1.337657192,0.3604357975
-check_pitcher_control.control_hand.救援−先発 右,実在,-4.766764637,0.294414436
-check_pitcher_control.control_hand.救援−先発 左,実在,-7.28254863,0.4997930898
-check_pitcher_control.control_hand.救援で60以上,実在,0.1722652885,0.00636772568
-check_pitcher_control.control_hand.救援で70以上,実在,0.02583979328,0.002405608525
-check_pitcher_control.control_hand.救援・右 10%,実在,35,0.3944323572
-check_pitcher_control.control_hand.救援・右 90%,実在,63,0.4249028857
-check_pitcher_control.control_hand.救援・右 中央,実在,49,0.4052420333
-check_pitcher_control.control_hand.救援・右 平均,実在,49.15403057,0.209139412
-check_pitcher_control.control_hand.救援・右 標準偏差,実在,10.42215675,0.1103708646
-check_pitcher_control.control_hand.救援・左 10%,実在,33,0.2638976313
-check_pitcher_control.control_hand.救援・左 90%,実在,63,0.5182787031
-check_pitcher_control.control_hand.救援・左 中央,実在,47,0.5015303214
-check_pitcher_control.control_hand.救援・左 平均,実在,47.81637337,0.3212267736
-check_pitcher_control.control_hand.救援・左 標準偏差,実在,11.07021754,0.1602597843
-check_pitcher_control.control_hand.日本人全体の平均,実在,51.57497338,0.1288602765
-check_pitcher_control.movement.先発 平均,実在,6.214075011,0.02273940896
-check_pitcher_control.movement.先発 標準偏差,実在,1.7149009,0.01695597174
-check_pitcher_control.movement.先発 総変化量×コントロール相関,実在,0.4337014366,0.0107397999
-check_pitcher_control.movement.先発 総変化量×スタミナ相関,実在,0.5244588798,0.008959348976
+check_pitcher_control.control_hand.先発・右 平均,実在,54.9772799,0.2092503091
+check_pitcher_control.control_hand.先発・左 平均,実在,55.95624604,0.3430865111
+check_pitcher_control.control_hand.左右差（左−右） 先発,実在,0.9789661378,0.3913277563
+check_pitcher_control.control_hand.左右差（左−右） 救援,実在,-1.3516172,0.3618909829
+check_pitcher_control.control_hand.救援−先発 右,実在,-6.335685653,0.3056314649
+check_pitcher_control.control_hand.救援−先発 左,実在,-8.66626899,0.5136251613
+check_pitcher_control.control_hand.救援で60以上,実在,0.1612833764,0.006221604195
+check_pitcher_control.control_hand.救援で70以上,実在,0.02196382429,0.002024071915
+check_pitcher_control.control_hand.救援・右 10%,実在,35,0.3234670069
+check_pitcher_control.control_hand.救援・右 90%,実在,63,0.4467369129
+check_pitcher_control.control_hand.救援・右 中央,実在,48,0.1733500829
+check_pitcher_control.control_hand.救援・右 平均,実在,48.64159425,0.2099786611
+check_pitcher_control.control_hand.救援・右 標準偏差,実在,10.41894239,0.1112029112
+check_pitcher_control.control_hand.救援・左 10%,実在,33,0.4348947195
+check_pitcher_control.control_hand.救援・左 90%,実在,62,0.5523781386
+check_pitcher_control.control_hand.救援・左 中央,実在,47,0.3904561821
+check_pitcher_control.control_hand.救援・左 平均,実在,47.28997705,0.3209900188
+check_pitcher_control.control_hand.救援・左 標準偏差,実在,11.06617636,0.1611220409
+check_pitcher_control.control_hand.日本人全体の平均,実在,51.8201278,0.1357658559
+check_pitcher_control.movement.先発 平均,実在,6.394648125,0.02423923384
+check_pitcher_control.movement.先発 標準偏差,実在,1.833640914,0.01764650304
+check_pitcher_control.movement.先発 総変化量×コントロール相関,実在,0.4758236156,0.01019666041
+check_pitcher_control.movement.先発 総変化量×スタミナ相関,実在,0.5808187359,0.008591385201
 check_pitcher_control.movement.救援 平均,実在,6.349698536,0.02350099253
 check_pitcher_control.movement.救援 標準偏差,実在,1.526849907,0.01700798221
-check_pitcher_control.movement.救援 総変化量×コントロール相関,実在,0.2306384196,0.01331268812
-check_pitcher_control.movement.査定上位⅓の総変化量の平均,実在,7.330340557,0.02622406668
-check_pitcher_control.movement.査定下位⅓の総変化量の平均,実在,5.179114342,0.02565695644
-check_pitcher_control.reliever_stamina.コントロール×スタミナ相関 全体,実在,0.4599493513,0.007452633183
-check_pitcher_control.reliever_stamina.コントロール×スタミナ相関 救援,実在,0.2014881361,0.01378457701
-check_pitcher_control.reliever_stamina.コントロール×スタミナ相関 救援・右,実在,0.2097681652,0.01594373526
-check_pitcher_control.reliever_stamina.コントロール×スタミナ相関 救援・左,実在,0.1878119607,0.02641412957
-check_pitcher_control.reliever_stamina.スタミナ×査定の相関 救援,実在,0.4303580419,0.01187120531
+check_pitcher_control.movement.救援 総変化量×コントロール相関,実在,0.2258524292,0.01349579474
+check_pitcher_control.movement.査定上位⅓の総変化量の平均,実在,7.507725587,0.02756162424
+check_pitcher_control.movement.査定下位⅓の総変化量の平均,実在,5.21407334,0.02532639199
+check_pitcher_control.reliever_stamina.コントロール×スタミナ相関 全体,実在,0.5090190868,0.007137580047
+check_pitcher_control.reliever_stamina.コントロール×スタミナ相関 救援,実在,0.1920303125,0.01381136253
+check_pitcher_control.reliever_stamina.コントロール×スタミナ相関 救援・右,実在,0.2008642462,0.01601268493
+check_pitcher_control.reliever_stamina.コントロール×スタミナ相関 救援・左,実在,0.177019337,0.02648491662
+check_pitcher_control.reliever_stamina.スタミナ×査定の相関 救援,実在,0.4291638725,0.01186536639
 check_pitcher_control.reliever_stamina.救援 10%,実在,41,0.09974842727
 check_pitcher_control.reliever_stamina.救援 90%,実在,54,0.118659811
 check_pitcher_control.reliever_stamina.救援 中央,実在,47,0
@@ -1067,13 +1067,13 @@ check_pitcher_control.reliever_stamina.救援 標準偏差,実在,5.188647533,0.
 check_pitcher_control.reliever_stamina.救援・右 平均,実在,47.02607132,0.1000560699
 check_pitcher_control.reliever_stamina.救援・左 平均,実在,47.30527927,0.1354573088
 check_pitcher_control.speed_shape.band.先発|右.145〜147,実在,9.088040391,0.5011460955
-check_pitcher_control.speed_shape.band.先発|右.148〜150,実在,24.77122121,0.7861354922
-check_pitcher_control.speed_shape.band.先発|右.151〜153,実在,32.81792364,0.8613675231
-check_pitcher_control.speed_shape.band.先発|右.154〜156,実在,19.05964027,0.671345084
+check_pitcher_control.speed_shape.band.先発|右.148〜150,実在,26.47522878,0.7655779431
+check_pitcher_control.speed_shape.band.先発|右.151〜153,実在,31.5556958,0.8147153533
+check_pitcher_control.speed_shape.band.先発|右.154〜156,実在,18.42852635,0.6665495151
 check_pitcher_control.speed_shape.band.先発|左.145〜147,実在,22.25745086,1.063429787
-check_pitcher_control.speed_shape.band.先発|左.148〜150,実在,38.23715916,1.075525654
-check_pitcher_control.speed_shape.band.先発|左.151〜153,実在,22.25745086,1.14796202
-check_pitcher_control.speed_shape.band.先発|左.154〜156,実在,6.785034876,0.6398673902
+check_pitcher_control.speed_shape.band.先発|左.148〜150,実在,38.87127457,1.069878101
+check_pitcher_control.speed_shape.band.先発|左.151〜153,実在,21.55992391,1.165720575
+check_pitcher_control.speed_shape.band.先発|左.154〜156,実在,6.785034876,0.6202024881
 check_pitcher_control.speed_shape.band.救援|右.145〜147,実在,3.176505844,0.3159071093
 check_pitcher_control.speed_shape.band.救援|右.148〜150,実在,16.63170512,0.6721025317
 check_pitcher_control.speed_shape.band.救援|右.151〜153,実在,31.82499251,0.8711500044
@@ -1082,51 +1082,51 @@ check_pitcher_control.speed_shape.band.救援|左.145〜147,実在,20.50497322,1
 check_pitcher_control.speed_shape.band.救援|左.148〜150,実在,34.81254782,1.418106895
 check_pitcher_control.speed_shape.band.救援|左.151〜153,実在,29.53328233,1.101749641
 check_pitcher_control.speed_shape.band.救援|左.154〜156,実在,7.192042846,0.764208888
-check_pitcher_control.speed_shape.starter_right_148,設計,7.573366993,0.4277552644
-check_pitcher_control.speed_shape.tvd.先発|右,実在,0.09543016614,0.007590120606
-check_pitcher_control.speed_shape.tvd.先発|左,実在,0.1566875171,0.01180347461
+check_pitcher_control.speed_shape.starter_right_148,設計,8.772483433,0.4864095637
+check_pitcher_control.speed_shape.tvd.先発|右,実在,0.1106452536,0.008411291107
+check_pitcher_control.speed_shape.tvd.先発|左,実在,0.1400148576,0.01072692515
 check_pitcher_control.speed_shape.tvd.救援|右,実在,0.102336565,0.007908604026
 check_pitcher_control.speed_shape.tvd.救援|左,実在,0.1495269185,0.01153987746
 check_pitcher_control.starter_stamina.先発 10%,実在,43,0.4823099256
-check_pitcher_control.starter_stamina.先発 90%,実在,71,0.1412649245
-check_pitcher_control.starter_stamina.先発 中央,実在,56,0.2763614086
-check_pitcher_control.starter_stamina.先発・右 平均,実在,57.38939729,0.1949711401
-check_pitcher_control.starter_stamina.先発・右 標準偏差,実在,10.96009007,0.1084974528
-check_pitcher_control.starter_stamina.先発・左 平均,実在,54.77996195,0.2540493109
-check_pitcher_control.starter_stamina.先発・左 標準偏差,実在,9.814156575,0.1691128831
-check_pitcher_control.starter_stamina.左右差（左−右） 先発,実在,-2.609435333,0.3208159829
+check_pitcher_control.starter_stamina.先発 90%,実在,72,0.3517365391
+check_pitcher_control.starter_stamina.先発 中央,実在,56,0.2810492723
+check_pitcher_control.starter_stamina.先発・右 平均,実在,57.69580309,0.2042605806
+check_pitcher_control.starter_stamina.先発・右 標準偏差,実在,11.40627643,0.112757177
+check_pitcher_control.starter_stamina.先発・左 平均,実在,54.95624604,0.2641839376
+check_pitcher_control.starter_stamina.先発・左 標準偏差,実在,10.17898144,0.1793604879
+check_pitcher_control.starter_stamina.左右差（左−右） 先発,実在,-2.739557056,0.3328931283
 check_pitcher_rank_pitches.pitch_count.age.24〜29,実在,2.705,0.01088395055
 check_pitcher_rank_pitches.pitch_count.age.30〜33,実在,2.7008,0.02029998435
 check_pitcher_rank_pitches.pitch_count.age.34〜,実在,2.8215,0.02534140489
 check_pitcher_rank_pitches.pitch_count.age.〜23,実在,2.6268,0.01259795389
-check_pitcher_rank_pitches.pitch_count.control.45〜54,実在,2.6463,0.01433854032
-check_pitcher_rank_pitches.pitch_count.control.55〜64,実在,2.7202,0.01337313153
-check_pitcher_rank_pitches.pitch_count.control.65〜,実在,2.7616,0.01738026865
-check_pitcher_rank_pitches.pitch_count.control.〜44,実在,2.6211,0.01448088117
+check_pitcher_rank_pitches.pitch_count.control.45〜54,実在,2.6504,0.0141623213
+check_pitcher_rank_pitches.pitch_count.control.55〜64,実在,2.6984,0.01332816113
+check_pitcher_rank_pitches.pitch_count.control.65〜,実在,2.7721,0.01562031161
+check_pitcher_rank_pitches.pitch_count.control.〜44,実在,2.6178,0.01502327053
 check_pitcher_rank_pitches.pitch_count.corr.reliever_speed,実在,0.0362,0.01305688228
-check_pitcher_rank_pitches.pitch_count.corr.starter_count,実在,0.3469,0.01140287805
-check_pitcher_rank_pitches.pitch_count.corr.starter_speed,実在,0.1715,0.01424596213
+check_pitcher_rank_pitches.pitch_count.corr.starter_count,実在,0.3198,0.01163817051
+check_pitcher_rank_pitches.pitch_count.corr.starter_speed,実在,0.1888,0.01449813947
 check_pitcher_rank_pitches.pitch_count.four.〜23歳,設計,0,0
 check_pitcher_rank_pitches.pitch_count.four.コントロール50未満,設計,0,0
 check_pitcher_rank_pitches.pitch_count.four.先発全体,設計,1.81,0.2074479471
-check_pitcher_rank_pitches.pitch_count.movement.2,実在,5.4217,0.03410245058
-check_pitcher_rank_pitches.pitch_count.movement.3,実在,6.5615,0.02767541615
-check_pitcher_rank_pitches.pitch_count.movement.fast,実在,6.6297,0.05163568674
-check_pitcher_rank_pitches.pitch_type.band.右投.149〜151.1,実在,82.49,0.9415179874
-check_pitcher_rank_pitches.pitch_type.band.右投.149〜151.3,実在,73.06,0.9348514178
-check_pitcher_rank_pitches.pitch_type.band.右投.149〜151.4,実在,30.62,1.175630611
-check_pitcher_rank_pitches.pitch_type.band.右投.152〜154.1,実在,79.62,0.7501314441
-check_pitcher_rank_pitches.pitch_type.band.右投.152〜154.3,実在,81.52,0.8104409356
-check_pitcher_rank_pitches.pitch_type.band.右投.152〜154.4,実在,25.75,0.8980109735
-check_pitcher_rank_pitches.pitch_type.band.右投.155〜.1,実在,73.61,0.9666681107
-check_pitcher_rank_pitches.pitch_type.band.右投.155〜.3,実在,90.15,0.657670472
-check_pitcher_rank_pitches.pitch_type.band.右投.155〜.4,実在,20.35,0.9419324718
-check_pitcher_rank_pitches.pitch_type.band.右投.〜148.1,実在,83.45,1.122100148
-check_pitcher_rank_pitches.pitch_type.band.右投.〜148.3,実在,55.3,1.45810107
-check_pitcher_rank_pitches.pitch_type.band.右投.〜148.4,実在,43.11,1.618260655
-check_pitcher_rank_pitches.pitch_type.band.左投.146〜148.3,実在,54.08,1.838070703
-check_pitcher_rank_pitches.pitch_type.band.左投.149〜151.3,実在,56.66,1.419837027
-check_pitcher_rank_pitches.pitch_type.band.左投.152〜.3,実在,63.66,1.810437233
+check_pitcher_rank_pitches.pitch_count.movement.2,実在,5.6185,0.03796332872
+check_pitcher_rank_pitches.pitch_count.movement.3,実在,6.732,0.02837505584
+check_pitcher_rank_pitches.pitch_count.movement.fast,実在,6.9605,0.05860671442
+check_pitcher_rank_pitches.pitch_type.band.右投.149〜151.1,実在,82.58,0.9174449938
+check_pitcher_rank_pitches.pitch_type.band.右投.149〜151.3,実在,72.75,0.9653742732
+check_pitcher_rank_pitches.pitch_type.band.右投.149〜151.4,実在,30.89,1.154413457
+check_pitcher_rank_pitches.pitch_type.band.右投.152〜154.1,実在,79.48,0.7884286006
+check_pitcher_rank_pitches.pitch_type.band.右投.152〜154.3,実在,81.8,0.8149834277
+check_pitcher_rank_pitches.pitch_type.band.右投.152〜154.4,実在,25.63,0.9422813917
+check_pitcher_rank_pitches.pitch_type.band.右投.155〜.1,実在,73.53,0.9801301306
+check_pitcher_rank_pitches.pitch_type.band.右投.155〜.3,実在,90.33,0.6610806575
+check_pitcher_rank_pitches.pitch_type.band.右投.155〜.4,実在,20.4,0.9578565883
+check_pitcher_rank_pitches.pitch_type.band.右投.〜148.1,実在,83.48,1.095403002
+check_pitcher_rank_pitches.pitch_type.band.右投.〜148.3,実在,56.06,1.433039304
+check_pitcher_rank_pitches.pitch_type.band.右投.〜148.4,実在,42.12,1.63458883
+check_pitcher_rank_pitches.pitch_type.band.左投.146〜148.3,実在,54.52,1.790350122
+check_pitcher_rank_pitches.pitch_type.band.左投.149〜151.3,実在,56.11,1.391342917
+check_pitcher_rank_pitches.pitch_type.band.左投.152〜.3,実在,64.17,1.758367915
 check_pitcher_rank_pitches.pitch_type.band.左投.〜145.3,実在,44.39,2.552771169
 check_pitcher_rank_pitches.pitch_type.combo.123,実在,26.43,0.4678022496
 check_pitcher_rank_pitches.pitch_type.combo.124,実在,11.14,0.3137750531
@@ -1136,9 +1136,9 @@ check_pitcher_rank_pitches.pitch_type.combo.134,実在,6.54,0.2266366716
 check_pitcher_rank_pitches.pitch_type.combo.14,実在,5.51,0.2438180339
 check_pitcher_rank_pitches.pitch_type.combo.23,実在,11.22,0.3218103588
 check_pitcher_rank_pitches.pitch_type.combo.24,実在,3.22,0.178578073
-check_pitcher_rank_pitches.pitch_type.fast.149〜152,実在,47.59,0.8346995834
-check_pitcher_rank_pitches.pitch_type.fast.153〜,実在,65.88,0.839398012
-check_pitcher_rank_pitches.pitch_type.fast.〜148,実在,29.4,1.017356862
+check_pitcher_rank_pitches.pitch_type.fast.149〜152,実在,47.44,0.811289587
+check_pitcher_rank_pitches.pitch_type.fast.153〜,実在,66.07,0.8397138646
+check_pitcher_rank_pitches.pitch_type.fast.〜148,実在,30.21,0.9911654464
 check_pitcher_rank_pitches.pitch_type.name.Hシュート,実在,4.63,0.2060577808
 check_pitcher_rank_pitches.pitch_type.name.Hシンカー,実在,9.76,0.3306094228
 check_pitcher_rank_pitches.pitch_type.name.Hスライダー,実在,15.48,0.3673686652
@@ -1163,41 +1163,41 @@ check_pitcher_rank_pitches.pitch_type.overall.2,実在,63.26,0.529097931
 check_pitcher_rank_pitches.pitch_type.overall.3,実在,70.88,0.4393231174
 check_pitcher_rank_pitches.pitch_type.overall.4,実在,33.62,0.5239992999
 check_pitcher_rank_pitches.pitch_type.overall.5,実在,11.85,0.3400873521
-check_pitcher_rank_pitches.pitch_type.slow.149〜152,実在,36.52,0.7968692446
-check_pitcher_rank_pitches.pitch_type.slow.153〜,実在,22.22,0.6930950739
-check_pitcher_rank_pitches.pitch_type.slow.〜148,実在,55.25,1.150671624
-check_pitcher_rank_pitches.pitch_type.speed_diff.SFF,実在,1.409,0.1079943548
-check_pitcher_rank_pitches.pitch_type.speed_diff.Vスライダー,実在,1.966,0.1416050235
-check_pitcher_rank_pitches.pitch_type.speed_diff.スローカーブ,実在,-1.971,0.2359858464
-check_pitcher_rank_pitches.pitch_type.speed_diff.チェンジアップ,実在,-2.031,0.1846161401
+check_pitcher_rank_pitches.pitch_type.slow.149〜152,実在,36.31,0.7896449873
+check_pitcher_rank_pitches.pitch_type.slow.153〜,実在,22.1,0.7029084856
+check_pitcher_rank_pitches.pitch_type.slow.〜148,実在,55,1.134487066
+check_pitcher_rank_pitches.pitch_type.speed_diff.SFF,実在,1.403,0.1090625655
+check_pitcher_rank_pitches.pitch_type.speed_diff.Vスライダー,実在,1.952,0.1425995446
+check_pitcher_rank_pitches.pitch_type.speed_diff.スローカーブ,実在,-1.952,0.2333890026
+check_pitcher_rank_pitches.pitch_type.speed_diff.チェンジアップ,実在,-1.99,0.1847843942
 check_pitcher_rank_pitches.pitch_type.split,設計,4.61,0.2440317757
 check_pitcher_rank_pitches.rank_ability.回復_先発_B,実在,5.98,0.3157621354
-check_pitcher_rank_pitches.rank_ability.回復_先発_C,実在,13.59,0.4726672924
-check_pitcher_rank_pitches.rank_ability.回復_先発_D,実在,31.67,0.7642142087
-check_pitcher_rank_pitches.rank_ability.回復_先発_E,実在,32.17,0.6779391603
-check_pitcher_rank_pitches.rank_ability.回復_先発_F,実在,16.33,0.4711375627
-check_pitcher_rank_pitches.rank_ability.回復_先発_corr,実在,0.6533,0.007851162174
+check_pitcher_rank_pitches.rank_ability.回復_先発_C,実在,16.27,0.5235319844
+check_pitcher_rank_pitches.rank_ability.回復_先発_D,実在,31.1,0.6709356982
+check_pitcher_rank_pitches.rank_ability.回復_先発_E,実在,31.04,0.6582405187
+check_pitcher_rank_pitches.rank_ability.回復_先発_F,実在,15.36,0.4554741717
+check_pitcher_rank_pitches.rank_ability.回復_先発_corr,実在,0.6609,0.007723117032
 check_pitcher_rank_pitches.rank_ability.回復_救援_B,実在,8.89,0.4262115424
 check_pitcher_rank_pitches.rank_ability.回復_救援_C,実在,22.61,0.6296100712
 check_pitcher_rank_pitches.rank_ability.回復_救援_D,実在,38.46,0.7776771494
 check_pitcher_rank_pitches.rank_ability.回復_救援_E,実在,25.19,0.6229521042
 check_pitcher_rank_pitches.rank_ability.回復_救援_F,実在,4.5,0.3134944719
-check_pitcher_rank_pitches.rank_ability.回復_救援_corr,実在,0.4166,0.01322626989
+check_pitcher_rank_pitches.rank_ability.回復_救援_corr,実在,0.4152,0.01323261754
 check_pitcher_rank_pitches.rank_ability.打たれ強さ_先発_B,実在,7.8,0.3744985391
 check_pitcher_rank_pitches.rank_ability.打たれ強さ_先発_C,実在,20.48,0.6181683411
 check_pitcher_rank_pitches.rank_ability.打たれ強さ_先発_D,実在,57.12,0.7680891646
 check_pitcher_rank_pitches.rank_ability.打たれ強さ_先発_E,実在,12.81,0.4864581871
 check_pitcher_rank_pitches.rank_ability.打たれ強さ_先発_F,実在,1.6,0.1609200229
-check_pitcher_rank_pitches.rank_ability.打たれ強さ_先発_corr,実在,0.3721,0.009834948197
+check_pitcher_rank_pitches.rank_ability.打たれ強さ_先発_corr,実在,0.3805,0.009662426828
 check_pitcher_rank_pitches.rank_ability.打たれ強さ_救援_B,実在,8.05,0.43026695
 check_pitcher_rank_pitches.rank_ability.打たれ強さ_救援_C,実在,22.85,0.6077883769
 check_pitcher_rank_pitches.rank_ability.打たれ強さ_救援_D,実在,54.93,0.7427952368
 check_pitcher_rank_pitches.rank_ability.打たれ強さ_救援_E,実在,11.89,0.4756269705
 check_pitcher_rank_pitches.rank_ability.打たれ強さ_救援_F,実在,1.87,0.2100897152
-check_pitcher_rank_pitches.rank_ability.打たれ強さ_救援_corr,実在,0.2583,0.01420753127
-check_pitcher_rank_pitches.rank_group.ノビ.先発,実在,-0.06110408765,0.04971543298
-check_pitcher_rank_pitches.rank_group.ノビ.救援,実在,1.445951766,0.05707991121
-check_pitcher_rank_pitches.rank_group.回復.先発,実在,-1.071849979,0.03948120457
+check_pitcher_rank_pitches.rank_ability.打たれ強さ_救援_corr,実在,0.2591,0.01428642001
+check_pitcher_rank_pitches.rank_group.ノビ.先発,実在,-0.1289506953,0.05347024124
+check_pitcher_rank_pitches.rank_group.ノビ.救援,実在,1.220714901,0.05885664134
+check_pitcher_rank_pitches.rank_group.回復.先発,実在,-0.9089759798,0.04043353613
 check_pitcher_rank_pitches.rank_group.回復.救援,実在,0.136089578,0.03931897371
 check_pitcher_rank_pitches.rank_group.対左打者.先発,実在,-0.8442899284,0.05353374247
 check_pitcher_rank_pitches.rank_group.対左打者.救援,実在,-0.8376399655,0.0522870507
@@ -1213,8 +1213,8 @@ check_pitcher_rank_pitches.rank_shape.対ピンチ_救援_D,実在,58.68,0.73750
 check_pitcher_rank_pitches.rank_shape.対ピンチ_救援_E,実在,17.55,0.5535761286
 check_pitcher_rank_pitches.rank_shape.対ピンチ_救援_F,実在,3.04,0.2575255073
 check_pitcher_rank_pitches.rank_shape.対ピンチ_救援_points,実在,-0.0217,0.04357402423
-check_pitcher_rank_pitches.rank_total.先発,実在,-2.260640539,0.1149300757
-check_pitcher_rank_pitches.rank_total.救援,実在,0.7489233419,0.1277781838
+check_pitcher_rank_pitches.rank_total.先発,実在,-2.165613148,0.1143677474
+check_pitcher_rank_pitches.rank_total.救援,実在,0.5236864772,0.1278922436
 check_pitcher_rank_pitches.reliever_band.148〜151,実在,2.471506106,0.01525317865
 check_pitcher_rank_pitches.reliever_band.152〜155,実在,2.474232456,0.0122533952
 check_pitcher_rank_pitches.reliever_band.156〜,実在,2.307322929,0.01707168567
@@ -1222,64 +1222,64 @@ check_pitcher_rank_pitches.reliever_band.〜147,実在,2.53411306,0.02207367969
 check_pitcher_rank_pitches.reliever_pitches.count,実在,2.450043066,0.008558696723
 check_pitcher_rank_pitches.reliever_pitches.movement,実在,6.349698536,0.02350099253
 check_pitcher_rank_pitches.reliever_pitches.one,実在,0.01313522825,0.001990957879
-check_special_profile.ability_link.corr_投手_n_blue,実在,0.513,0.007015007584
-check_special_profile.ability_link.corr_投手_n_green,実在,0.0878,0.01005902898
-check_special_profile.ability_link.corr_投手_n_red,実在,-0.0819,0.0099566128
+check_special_profile.ability_link.corr_投手_n_blue,実在,0.5252,0.006981819733
+check_special_profile.ability_link.corr_投手_n_green,実在,0.0913,0.01026011838
+check_special_profile.ability_link.corr_投手_n_red,実在,-0.0766,0.01007551981
 check_special_profile.ability_link.corr_野手_n_blue,実在,0.5313,0.007255815966
 check_special_profile.ability_link.corr_野手_n_green,実在,0.2734,0.008544660033
 check_special_profile.ability_link.corr_野手_n_red,実在,0.0464,0.009801479724
-check_special_profile.ability_link.投手_キレ○_diff,実在,1.2777,0.03071957878
+check_special_profile.ability_link.投手_キレ○_diff,実在,1.337,0.03379408024
 check_special_profile.ability_link.投手_キレ○_rate,実在,14.867,0.4040351853
 check_special_profile.ability_link.投手_キレ○_rate_before,設計,14.867,0.4040351853
-check_special_profile.ability_link.投手_キレ○_球速_diff,実在,0.151,0.03128808592
-check_special_profile.ability_link.投手_ゴロピッチャー_diff,実在,0.5476,0.04967971397
+check_special_profile.ability_link.投手_キレ○_球速_diff,実在,0.1579,0.03103737332
+check_special_profile.ability_link.投手_ゴロピッチャー_diff,実在,0.5685,0.05248449664
 check_special_profile.ability_link.投手_ゴロピッチャー_rate,実在,6.017,0.256080909
 check_special_profile.ability_link.投手_ゴロピッチャー_rate_before,設計,6.017,0.256080909
-check_special_profile.ability_link.投手_テンポ○_diff,実在,1.1884,0.04432517122
+check_special_profile.ability_link.投手_テンポ○_diff,実在,1.2507,0.04497445294
 check_special_profile.ability_link.投手_テンポ○_rate,実在,7.689,0.2664928013
 check_special_profile.ability_link.投手_テンポ○_rate_before,設計,7.689,0.2664928013
-check_special_profile.ability_link.投手_ポーカーフェイス_diff,実在,0.9434,0.04988531188
+check_special_profile.ability_link.投手_ポーカーフェイス_diff,実在,1.0244,0.05346379063
 check_special_profile.ability_link.投手_ポーカーフェイス_rate,実在,5.176,0.2467546541
 check_special_profile.ability_link.投手_ポーカーフェイス_rate_before,設計,5.176,0.2467546541
-check_special_profile.ability_link.投手_ポーカーフェイス_球速_diff,実在,-0.1857,0.0455754924
-check_special_profile.ability_link.投手_乱調_diff,実在,0.5193,0.04734051216
+check_special_profile.ability_link.投手_ポーカーフェイス_球速_diff,実在,-0.1865,0.04573381199
+check_special_profile.ability_link.投手_乱調_diff,実在,0.4792,0.04974112113
 check_special_profile.ability_link.投手_乱調_rate,実在,3.738,0.1953274122
 check_special_profile.ability_link.投手_乱調_rate_before,設計,3.738,0.1953274122
-check_special_profile.ability_link.投手_力配分_diff,実在,0.8551,0.05020625143
+check_special_profile.ability_link.投手_力配分_diff,実在,0.9314,0.05532682975
 check_special_profile.ability_link.投手_力配分_rate,実在,4.26,0.2190440399
 check_special_profile.ability_link.投手_力配分_rate_before,設計,4.26,0.2190440399
-check_special_profile.ability_link.投手_力配分_球速_diff,実在,0.3918,0.04468323193
-check_special_profile.ability_link.投手_変化球中心_diff,実在,1.2178,0.03463359002
+check_special_profile.ability_link.投手_力配分_球速_diff,実在,0.374,0.04534684258
+check_special_profile.ability_link.投手_変化球中心_diff,実在,1.2346,0.03523484821
 check_special_profile.ability_link.投手_変化球中心_rate,実在,13.6,0.3538491039
 check_special_profile.ability_link.投手_変化球中心_rate_before,設計,13.6,0.3538491039
-check_special_profile.ability_link.投手_奪三振_diff,実在,0.6414,0.02460557072
+check_special_profile.ability_link.投手_奪三振_diff,実在,0.6516,0.02584729209
 check_special_profile.ability_link.投手_奪三振_rate,実在,25.729,0.4730508386
 check_special_profile.ability_link.投手_奪三振_rate_before,設計,25.729,0.4730508386
-check_special_profile.ability_link.投手_寸前_diff,実在,0.6135,0.06640025773
+check_special_profile.ability_link.投手_寸前_diff,実在,0.642,0.06926040308
 check_special_profile.ability_link.投手_寸前_rate,実在,3.887,0.2159793457
 check_special_profile.ability_link.投手_寸前_rate_before,設計,3.887,0.2159793457
-check_special_profile.ability_link.投手_打球反応○_diff,実在,1.0974,0.04879779161
+check_special_profile.ability_link.投手_打球反応○_diff,実在,1.1308,0.04944716402
 check_special_profile.ability_link.投手_打球反応○_rate,実在,7.22,0.2912579654
 check_special_profile.ability_link.投手_打球反応○_rate_before,設計,7.22,0.2912579654
-check_special_profile.ability_link.投手_緊急登板○_diff,実在,0.5335,0.04939764435
+check_special_profile.ability_link.投手_緊急登板○_diff,実在,0.526,0.04931021126
 check_special_profile.ability_link.投手_緊急登板○_rate,実在,9.031,0.2882095095
 check_special_profile.ability_link.投手_緊急登板○_rate_before,設計,9.031,0.2882095095
-check_special_profile.ability_link.投手_緩急○_diff,実在,0.785,0.0342152557
+check_special_profile.ability_link.投手_緩急○_diff,実在,0.811,0.03409023317
 check_special_profile.ability_link.投手_緩急○_rate,実在,15.751,0.408196533
 check_special_profile.ability_link.投手_緩急○_rate_before,設計,15.751,0.408196533
-check_special_profile.ability_link.投手_要所○_diff,実在,1.4397,0.04850502305
+check_special_profile.ability_link.投手_要所○_diff,実在,1.6116,0.0569428413
 check_special_profile.ability_link.投手_要所○_rate,実在,3.898,0.201393816
 check_special_profile.ability_link.投手_要所○_rate_before,設計,3.898,0.201393816
-check_special_profile.ability_link.投手_要所○_球速_diff,実在,0.6866,0.05007316054
-check_special_profile.ability_link.投手_負け運_diff,実在,0.9168,0.04956025807
+check_special_profile.ability_link.投手_要所○_球速_diff,実在,0.6984,0.05024249085
+check_special_profile.ability_link.投手_負け運_diff,実在,1.0131,0.05525956476
 check_special_profile.ability_link.投手_負け運_rate,実在,4.217,0.2200125531
 check_special_profile.ability_link.投手_負け運_rate_before,設計,4.217,0.2200125531
-check_special_profile.ability_link.投手_負け運_球速_diff,実在,0.1908,0.05964645351
-check_special_profile.ability_link.投手_逃げ球_diff,実在,1.1467,0.02349151905
+check_special_profile.ability_link.投手_負け運_球速_diff,実在,0.1789,0.06013004724
+check_special_profile.ability_link.投手_逃げ球_diff,実在,1.21,0.0250245571
 check_special_profile.ability_link.投手_逃げ球_rate,実在,19.691,0.4404235271
 check_special_profile.ability_link.投手_逃げ球_rate_before,設計,19.691,0.4404235271
-check_special_profile.ability_link.投手_逃げ球_球速_diff,実在,-0.0495,0.02920195395
-check_special_profile.ability_link.投手_速球中心_diff,実在,0.6501,0.03326901774
+check_special_profile.ability_link.投手_逃げ球_球速_diff,実在,-0.0475,0.02922668151
+check_special_profile.ability_link.投手_速球中心_diff,実在,0.6667,0.03373532568
 check_special_profile.ability_link.投手_速球中心_rate,実在,11.065,0.3172031433
 check_special_profile.ability_link.投手_速球中心_rate_before,設計,11.065,0.3172031433
 check_special_profile.ability_link.野手_お祭り男_diff,実在,1.3691,0.06842905529
@@ -1418,13 +1418,13 @@ check_special_profile.linked.内野安打○_左_0,実在,0.06450234942,0.005046
 check_special_profile.linked.内野安打○_左_1,実在,0.4088669951,0.01387502407
 check_special_profile.linked.内野安打○_左_2,実在,0.7553058677,0.01535199346
 check_special_profile.linked.奪三振_右_0,実在,0.03120124805,0.00692223828
-check_special_profile.linked.奪三振_右_1,実在,0.1444277861,0.007362319054
-check_special_profile.linked.奪三振_右_2,実在,0.2570356473,0.00871780665
-check_special_profile.linked.奪三振_右_3,実在,0.5621351126,0.01485575689
+check_special_profile.linked.奪三振_右_1,実在,0.1480038948,0.007836319561
+check_special_profile.linked.奪三振_右_2,実在,0.2594718714,0.008970263338
+check_special_profile.linked.奪三振_右_3,実在,0.5559265442,0.01495724477
 check_special_profile.linked.奪三振_左_0,実在,0.1087962963,0.009718284306
-check_special_profile.linked.奪三振_左_1,実在,0.2031019202,0.0117308355
-check_special_profile.linked.奪三振_左_2,実在,0.5575657895,0.01893494685
-check_special_profile.linked.奪三振_左_3,実在,0.6896551724,0.06471295276
+check_special_profile.linked.奪三振_左_1,実在,0.2084857352,0.01150706488
+check_special_profile.linked.奪三振_左_2,実在,0.5527638191,0.01938531416
+check_special_profile.linked.奪三振_左_3,実在,0.6964285714,0.0647588511
 check_special_profile.linked.広角打法_右_0,実在,0.01543318134,0.00246526765
 check_special_profile.linked.広角打法_右_1,実在,0.07242524917,0.006650957137
 check_special_profile.linked.広角打法_右_2,実在,0.1338028169,0.01278377485
@@ -1446,17 +1446,17 @@ check_special_profile.role_count.blue_救援,実在,2.919035314,0.0278161069
 check_special_profile.role_count.red_先発,実在,1.128950695,0.01359162851
 check_special_profile.role_count.red_救援,実在,0.855081826,0.01145472943
 check_special_profile.role_linked.奪三振_先発_0,実在,0.05241935484,0.00552385505
-check_special_profile.role_linked.奪三振_先発_1,実在,0.09463051568,0.006797254497
-check_special_profile.role_linked.奪三振_先発_2,実在,0.2291235335,0.01091341799
-check_special_profile.role_linked.奪三振_先発_3,実在,0.6037735849,0.02448165302
+check_special_profile.role_linked.奪三振_先発_1,実在,0.1042629687,0.00717921081
+check_special_profile.role_linked.奪三振_先発_2,実在,0.227994228,0.01137138701
+check_special_profile.role_linked.奪三振_先発_3,実在,0.5866983373,0.02563478129
 check_special_profile.role_linked.奪三振_救援_0,実在,0.1208576998,0.0141744314
 check_special_profile.role_linked.奪三振_救援_1,実在,0.2618724559,0.0111426794
 check_special_profile.role_linked.奪三振_救援_2,実在,0.3793859649,0.01132213043
 check_special_profile.role_linked.奪三振_救援_3,実在,0.549819928,0.01702874102
 check_special_profile.role_linked.球速安定_先発_0,実在,0.2177419355,0.01274815064
-check_special_profile.role_linked.球速安定_先発_1,実在,0.1531100478,0.008784714572
-check_special_profile.role_linked.球速安定_先発_2,実在,0.231884058,0.009500890667
-check_special_profile.role_linked.球速安定_先発_3,実在,0.2688679245,0.02074631552
+check_special_profile.role_linked.球速安定_先発_1,実在,0.1566512583,0.008627044002
+check_special_profile.role_linked.球速安定_先発_2,実在,0.2294372294,0.009947070809
+check_special_profile.role_linked.球速安定_先発_3,実在,0.2731591449,0.02050293826
 check_special_profile.role_linked.球速安定_救援_0,実在,0.38791423,0.02394905154
 check_special_profile.role_linked.球速安定_救援_1,実在,0.3405698779,0.01273013679
 check_special_profile.role_linked.球速安定_救援_2,実在,0.3930921053,0.01130395301
@@ -1497,7 +1497,7 @@ validate_team_mode.color.ベテラン重視.age,設計,1.197741291,0.04165999783
 validate_team_mode.color.守備重視.arm,設計,1.629690065,0.1644508522
 validate_team_mode.color.守備重視.fielding,設計,2.013324073,0.1782360768
 validate_team_mode.color.強力打線.any,設計,0,0
-validate_team_mode.color.投手王国.pitcher_top_pct,設計,5.942280357,0.4239870116
+validate_team_mode.color.投手王国.pitcher_top_pct,設計,6.597669627,0.4892504139
 validate_team_mode.color.機動力.speed,設計,3.448887707,0.208668527
 validate_team_mode.color.若手育成.age,設計,-1.430001582,0.04241592635
 validate_team_mode.composition.age_23_25.p10,実在,14,0.2061802646
@@ -1577,6 +1577,15 @@ validate_team_mode.japanese_names.tier.定番,設計,36.53835887,0.3482550715
 validate_team_mode.japanese_names.tier.控えめ,設計,0.4804868934,0.05747487581
 validate_team_mode.japanese_names.top_given_share,設計,0.432438204,0.0245438624
 validate_team_mode.japanese_names.unknown_given,設計,0,0
+validate_team_mode.pitcher_profile.control.sharp,実在,0.618,0.03307563435
+validate_team_mode.pitcher_profile.rating.ace,実在,0.782,0.04114976202
+validate_team_mode.pitcher_profile.rating.order1,実在,426.44,1.505792833
+validate_team_mode.pitcher_profile.rating.order2,実在,396.482,1.350513618
+validate_team_mode.pitcher_profile.rating.order3,実在,375.27,1.111799424
+validate_team_mode.pitcher_profile.relief.age34.nobi,実在,-0.05125,0.04396705905
+validate_team_mode.pitcher_profile.starter.age30_33.control,実在,63.07637655,0.3471095779
+validate_team_mode.pitcher_profile.starter.age30_33.nobi,実在,-0.3658969805,0.03056665408
+validate_team_mode.pitcher_profile.starter.age30_33.speed,実在,149.3676732,0.097794439
 validate_team_mode.profile.catcher.age23_25.catch,実在,41.43386897,0.2809411304
 validate_team_mode.profile.catcher.age23_25.field,実在,45.17305315,0.2644070437
 validate_team_mode.profile.catcher.age30_33.catch,実在,52.26345609,0.3975185652
@@ -1586,33 +1595,33 @@ validate_team_mode.profile.catcher.age_corr.field,実在,0.4395904947,0.01278383
 validate_team_mode.profile.rookie_fielder.catch.mean,実在,39.97676056,0.2196517757
 validate_team_mode.profile.rookie_fielder.catch.sd,実在,8.07907681,0.2133091592
 validate_team_mode.profile.rookie_pitcher.green,実在,0.1332945285,0.009144235833
-validate_team_mode.profile.rookie_pitcher.movement.mean,実在,5.227590221,0.02665758991
-validate_team_mode.profile.rookie_pitcher.movement.sd,実在,1.102232664,0.01515138148
+validate_team_mode.profile.rookie_pitcher.movement.mean,実在,5.25669383,0.02720253686
+validate_team_mode.profile.rookie_pitcher.movement.sd,実在,1.135491401,0.01638781949
 validate_team_mode.profile.route.independent_fielder.run,実在,70.81404959,0.5268458261
 validate_team_mode.profile.route.independent_pitcher.pitches,実在,2.178714859,0.01804658756
-validate_team_mode.profile.route.industrial_pitcher.rating,実在,289.6276398,0.97554182
+validate_team_mode.profile.route.industrial_pitcher.rating,実在,290.471118,1.027615054
 validate_team_mode.profile.young_fielder.red.teen,実在,0.1848341232,0.01759385988
 validate_team_mode.profile.young_fielder.red.year2_3,実在,0.4059936909,0.01030944915
-validate_team_mode.spread.先発のコントロール.sd_ratio,実在,1.162569882,0.04748658019
-validate_team_mode.spread.先発のスタミナ.sd_ratio,実在,1.138364512,0.05209848403
-validate_team_mode.spread.先発の球速.sd_ratio,実在,0.8223270229,0.04142229682
-validate_team_mode.spread.全員平均.p10,実在,260.8897101,0.8076920132
-validate_team_mode.spread.全員平均.p90,実在,280.2943279,0.7939573884
-validate_team_mode.spread.全員平均.sd_ratio,実在,1.091045846,0.04155958918
-validate_team_mode.spread.投手の査定の平均.p10,実在,272.663664,0.9307959032
-validate_team_mode.spread.投手の査定の平均.p90,実在,299.1115829,1.139543483
-validate_team_mode.spread.投手の査定の平均.sd_ratio,実在,1.253087718,0.05576384798
-validate_team_mode.spread.投手力.p10,実在,324.7384617,1.433282833
-validate_team_mode.spread.投手力.p90,実在,359.0076923,2.186714609
-validate_team_mode.spread.投手力.sd_ratio,実在,1.036135342,0.04815285361
-validate_team_mode.spread.救援のコントロール.p90_margin,実在,52.1366664,0.2125272076
-validate_team_mode.spread.救援のコントロール.sd_ratio,実在,1.000457907,0.04266517328
+validate_team_mode.spread.先発のコントロール.sd_ratio,実在,1.251718964,0.0526358141
+validate_team_mode.spread.先発のスタミナ.sd_ratio,実在,1.185220327,0.05414771948
+validate_team_mode.spread.先発の球速.sd_ratio,実在,0.8313297428,0.0418301089
+validate_team_mode.spread.全員平均.p10,実在,261.5352522,0.7572175837
+validate_team_mode.spread.全員平均.p90,実在,280.8961062,0.9316552619
+validate_team_mode.spread.全員平均.sd_ratio,実在,1.128274889,0.04382258021
+validate_team_mode.spread.投手の査定の平均.p10,実在,273.5736483,1.032478902
+validate_team_mode.spread.投手の査定の平均.p90,実在,302.5083615,1.330983113
+validate_team_mode.spread.投手の査定の平均.sd_ratio,実在,1.327270881,0.0601991814
+validate_team_mode.spread.投手力.p10,実在,325.615385,1.545476145
+validate_team_mode.spread.投手力.p90,実在,365.4461535,2.395513796
+validate_team_mode.spread.投手力.sd_ratio,実在,1.200871212,0.05830860946
+validate_team_mode.spread.救援のコントロール.p90_margin,実在,51.7377775,0.243574901
+validate_team_mode.spread.救援のコントロール.sd_ratio,実在,0.9983451924,0.04199984322
 validate_team_mode.spread.救援のスタミナ.sd_ratio,実在,0.6682815993,0.03123222567
 validate_team_mode.spread.救援の球速.sd_ratio,実在,1.327009735,0.06366954176
-validate_team_mode.spread.総合力.median,実在,0.004023368827,0.001461271419
-validate_team_mode.spread.総合力.p10,実在,314.4821429,0.6626952326
-validate_team_mode.spread.総合力.p90,実在,340.7642857,1.124165846
-validate_team_mode.spread.総合力.sd_ratio,実在,1.059991279,0.04621184609
+validate_team_mode.spread.総合力.median,実在,0.007991623457,0.001995824895
+validate_team_mode.spread.総合力.p10,実在,314.8500001,0.8596899886
+validate_team_mode.spread.総合力.p90,実在,343.1999996,1.606769103
+validate_team_mode.spread.総合力.sd_ratio,実在,1.148534899,0.05246283922
 validate_team_mode.spread.野手のパワー.sd_ratio,実在,1.092841976,0.04218631159
 validate_team_mode.spread.野手のミート.sd_ratio,実在,0.9333701124,0.04144316282
 validate_team_mode.spread.野手の守備力.sd_ratio,実在,1.085165157,0.04670947918
@@ -1626,14 +1635,14 @@ validate_team_mode.spread.野手の走力.sd_ratio,実在,1.039903852,0.05456420
 validate_team_mode.spread.野手力.p10,実在,288.5066664,1.001426713
 validate_team_mode.spread.野手力.p90,実在,317.6933336,1.163570123
 validate_team_mode.spread.野手力.sd_ratio,実在,1.068456375,0.04193127167
-validate_team_mode.strength.all.a,設計,6.162298883,0.537060544
-validate_team_mode.strength.all.b,実在,-0.01502654747,0.00141530921
-validate_team_mode.strength.all.c_p10,実在,0.9816044314,0.001707132897
-validate_team_mode.strength.all.c_p90,実在,0.9915023968,0.001677102842
-validate_team_mode.strength.all.d,設計,3.54436053,0.3219414224
-validate_team_mode.strength.all.e_median,設計,2.354761905,0.7079352658
-validate_team_mode.strength.all.e_tail,設計,-8.031922041,1.083113301
-validate_team_mode.strength.corr_pitcher_fielder,設計,0.1387668331,0.03419171409
+validate_team_mode.strength.all.a,設計,6.281521198,0.5628212235
+validate_team_mode.strength.all.b,実在,-0.01256313474,0.001450241361
+validate_team_mode.strength.all.c_p10,実在,0.983319535,0.001754085534
+validate_team_mode.strength.all.c_p90,実在,0.9949039966,0.00172516835
+validate_team_mode.strength.all.d,設計,3.745944008,0.3240733148
+validate_team_mode.strength.all.e_median,設計,2.541257996,0.7153432281
+validate_team_mode.strength.all.e_tail,設計,-8.342566845,1.19521927
+validate_team_mode.strength.corr_pitcher_fielder,設計,0.1341929129,0.03380698755
 validate_team_mode.strength.fielder_top.a,設計,7.679552612,0.8074337359
 validate_team_mode.strength.fielder_top.b,実在,-0.001161511276,0.002246427138
 validate_team_mode.strength.fielder_top.c_p10,実在,0.9930884041,0.003044525441
@@ -1641,20 +1650,20 @@ validate_team_mode.strength.fielder_top.c_p90,実在,0.9952479339,0.003791360293
 validate_team_mode.strength.fielder_top.d,設計,7.914984435,0.5273453391
 validate_team_mode.strength.fielder_top.e_median,設計,5.64,1.767394595
 validate_team_mode.strength.fielder_top.e_tail,設計,-20.54,1.861135452
-validate_team_mode.strength.pitcher_top.a,設計,7.553898794,0.9489822053
-validate_team_mode.strength.pitcher_top.b,実在,-0.01897222171,0.002099208307
-validate_team_mode.strength.pitcher_top.c_p10,実在,0.985051306,0.003225901233
-validate_team_mode.strength.pitcher_top.c_p90,実在,0.9736897056,0.002843257509
-validate_team_mode.strength.pitcher_top.d,設計,9.816005141,0.5963422115
-validate_team_mode.strength.pitcher_top.e_median,設計,4.553846154,1.339155999
-validate_team_mode.strength.pitcher_top.e_tail,設計,-24.26153846,2.503404709
-validate_team_mode.strength.top28.a,設計,7.891125828,0.6908109658
-validate_team_mode.strength.top28.b,実在,-0.009844200808,0.001547031872
-validate_team_mode.strength.top28.c_p10,実在,0.9934416977,0.00282433402
-validate_team_mode.strength.top28.c_p90,実在,0.983976814,0.002130474626
-validate_team_mode.strength.top28.d,設計,5.518515312,0.4082515337
-validate_team_mode.strength.top28.e_median,設計,3.8125,1.106029432
-validate_team_mode.strength.top28.e_tail,設計,-13.43571429,1.585587278
+validate_team_mode.strength.pitcher_top.a,設計,8.446206487,1.1295787
+validate_team_mode.strength.pitcher_top.b,実在,-0.009366405346,0.002397529141
+validate_team_mode.strength.pitcher_top.c_p10,実在,0.990625,0.003235929008
+validate_team_mode.strength.pitcher_top.c_p90,実在,0.9911463771,0.00363748455
+validate_team_mode.strength.pitcher_top.d,設計,11.30618461,0.6755669669
+validate_team_mode.strength.pitcher_top.e_median,設計,5.784615385,1.432858704
+validate_team_mode.strength.pitcher_top.e_tail,設計,-27.08461538,2.441026876
+validate_team_mode.strength.top28.a,設計,8.253983759,0.7592068605
+validate_team_mode.strength.top28.b,実在,-0.005336482977,0.001660698206
+validate_team_mode.strength.top28.c_p10,実在,0.9940963991,0.002806827759
+validate_team_mode.strength.top28.c_p90,実在,0.9903840182,0.002524245258
+validate_team_mode.strength.top28.d,設計,6.080452498,0.4422677358
+validate_team_mode.strength.top28.e_median,設計,3.3125,1.213062295
+validate_team_mode.strength.top28.e_tail,設計,-14.55357143,1.710088728
 validate_team_mode.tenure.over_maximum,設計,1,1.00070327
 validate_team_mode.tenure.sd_ratio.1,実在,1.049181749,0.02334863324
 validate_team_mode.tenure.sd_ratio.12-15,実在,1.220154024,0.03507742093
@@ -1700,7 +1709,7 @@ validate_team_mode.uniform.foreign_rate.96,実在,0.2277777778,0.03060505795
 validate_team_mode.uniform.foreign_rate.98,実在,0.3818181818,0.03862558437
 validate_team_mode.uniform.foreign_rate.99,実在,0.4848484848,0.02598683297
 validate_team_mode.uniform.high_count,実在,4.836,0.07384891272
-validate_team_mode.uniform.high_percentile,実在,0.4075837439,0.006620228951
+validate_team_mode.uniform.high_percentile,実在,0.4078750367,0.006636032927
 validate_team_mode.uniform.high_used.mean,実在,4.84,0.07426416248
 validate_team_mode.uniform.pitcher_rate_11_21,設計,0.917,0.003785289564
 validate_team_mode.uniform.rate_99,実在,0.792,0.01605097408
