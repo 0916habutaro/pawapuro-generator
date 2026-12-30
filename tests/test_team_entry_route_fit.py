@@ -6,7 +6,7 @@ import pytest
 import app
 from generator import (
     team_ability_range_fit, team_catcher_age_curve_fit, team_entry_route_fit as fit, team_pitcher_age_role_fit, team_rookie_spread_fit,
-    team_starter_rating_shape_fit,
+    team_special_finish_fit, team_starter_rating_shape_fit,
 )
 from test_team_rookie_spread_fit import ball, fielder, pitcher, value
 
@@ -123,8 +123,8 @@ def test_generate_team_changes_only_the_targets(monkeypatch):
                 originals[module](*args, **kwargs)
         return adjust
 
-    # PR 6 の2つの処理は変化量・査定を見て動くので、比べるときは前後とも止める
-    for module in (team_pitcher_age_role_fit, team_starter_rating_shape_fit):
+    # PR 6・7 の3つの処理は能力・変化量・特能・査定を見て動くので、比べるときは前後とも止める
+    for module in (team_pitcher_age_role_fit, team_starter_rating_shape_fit, team_special_finish_fit):
         monkeypatch.setattr(module, "adjust", lambda *args, **kwargs: None)
     changed = 0
     for seed in range(1, 4):

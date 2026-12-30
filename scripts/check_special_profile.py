@@ -28,6 +28,8 @@
   実在の値は data/config/special_ability_link_real.json、共通部分は special_ability_link.py。
   投手の6特能（キレ○・逃げ球・負け運・力配分・要所○・ポーカーフェイス）は、球速の差（持つ−持たない。実在のSD単位）も実在±0.4で判定する
   （`投手の特能と球速_改修指示.md` 3-2）。
+- 特能の仕上げの項目（`洗い出し結果_2026-12-27_改修指示.md` PR 7）: 仕上げで付け替える12特能の、保有率（実在±3ポイント）と
+  能力ごとの、持つ選手と持たない選手の差（実在±0.4）。実在の値は data/config/fictional_ability_special_link.json の区分「架空球団用_日本人_仕上げ」。
 - 個別生成（架空球団用・投手と野手 各5000人）は同じ表を参考として出す（合否には使わない）。
 - 判定の種類・誤差・合否の付け方は checklib.py。誤差は、生成側は球団、実在側は実在の人数から見積もる（平均の標準誤差、保有率は二項分布）。
 - 終了コード: 不合格が1件でもあれば 1（要注意・受け入れ済みは 0）。
@@ -115,7 +117,8 @@ def players_frame(rows: list[dict]) -> pd.DataFrame:
         frame[name] = frame["specials"].map(lambda names, name=name: name in names)
     frame["special_points"] = frame["specials"].map(special_points).astype(float)
     # 能力と特能の結びつきの対象の特能（`能力と特能の結びつき_改修指示.md` 2-1）
-    flags = pd.DataFrame([special_ability_link.flag_columns(names) for names in frame["specials"]], index=frame.index)
+    flags = pd.DataFrame([{**special_ability_link.flag_columns(names), **special_ability_link.flag_columns(names, special_ability_link.FINISH_PART)}
+                          for names in frame["specials"]], index=frame.index)
     frame = frame.drop(columns=[c for c in flags.columns if c in frame.columns]).join(flags)
     frame["team_key"] = frame["team"] if "team" in frame.columns else "single"
     return frame.drop(columns=["specials"])

@@ -19,6 +19,8 @@
 - 日本人投手の6特能（SPEED_DIFF_SPECIALS。`投手の特能と球速_改修指示.md` 3-2）は、球速の差（標準化した球速の持つ−持たない。
   実在のSD単位）も実在±0.4で判定する（合成値の重みに球速を足した特能。改修前は全体の強さを除いた分だけ遅い投手が持っていた）。
   実在の能力ごとの差は special_ability_link_real.json の「能力の差」。
+- 特能の仕上げ（`洗い出し結果_2026-12-27_改修指示.md` PR 7）: 表の区分「架空球団用_日本人_仕上げ」の12特能について、保有率（実在±3ポイント）と、
+  能力ごとの差（実在±0.4。ポジション・役割の平均を引き、実在のSDで割った値）を判定する。実在の値と誤差は、その区分の「実在」。
 - 助っ人外国人用（`能力との結びつき_外国人_改修指示.md` 2-1）: 表の区分「助っ人外国人用」の25特能について、差（目標±0.4）と
   役割全体の保有率（改修前±2ポイント）を、球団生成の外国人で判定する（check_foreign_balance.py が foreign_checks を呼ぶ）。
   能力は外国人の実在の平均・SD（投手は先発・救援ごと、野手は全ポジション同じ外国人の野手全体の値）で標準化する。
@@ -48,6 +50,8 @@ REAL_PATH = APP_DIR / "data" / "config" / "special_ability_link_real.json"
 LINK_PATH = APP_DIR / "data" / "config" / "fictional_ability_special_link.json"
 # app の表のうち、判定が使う区分（架空球団用の日本人）
 LINK_PART = "架空球団用_日本人"
+# 特能の仕上げの区分（`洗い出し結果_2026-12-27_改修指示.md` PR 7）。実在の値もこの区分の「実在」に持つ
+FINISH_PART = "架空球団用_日本人_仕上げ"
 # 助っ人外国人用の区分
 FOREIGN_PART = "助っ人外国人用"
 # ドラフト候補用の区分
@@ -73,9 +77,13 @@ SECTIONS = {
     "diff": "能力と特能の結びつき: 能力の合成値 z で見た、持つ選手と持たない選手の差（実在±0.4。実在は2024〜2026年版の日本人）",
     "rate": "能力と特能の結びつき: 対象の特能の保有率（役割全体、%。改修前±1.0ポイント かつ 実在±3ポイント）",
     "corr": "能力と特能の結びつき: 能力の総合と特能の数の相関（実在±0.08）",
+    "finish_rate": "特能の仕上げ: 保有率（役割全体、%。レーザービームは外野手。実在±3ポイント）",
+    "finish_diff": "特能の仕上げ: 能力ごとの、持つ選手と持たない選手の差（ポジション・役割の平均を引き、実在のSDで割った値。実在±0.4）",
 }
 # 改修前（球団生成 seed 1〜300、PYTHONHASHSEED=0、main 88dfc00。PC で測った）の値。
 # 保有率（%）は判定の範囲（改修前±1.0ポイント）に使う。差・相関は表示用。
+# 保有率のうち8特能（投手: ゴロピッチャー・緊急登板○・緩急○・負け運・逃げ球、野手: マルチ弾・レーザービーム・積極盗塁）は、
+# 意図した変更なので、`洗い出し結果_2026-12-27_改修指示.md` PR 7 の後の値（球団生成 seed 1〜300、PYTHONHASHSEED=0。PC）に更新した。
 # 奪三振の差は、重みを総変化量だけにしたので、PR #130 の後（main 014b31a）の生成を新しい重みで測った値（表示用）。
 # 球速の差は、投手の6特能の重みに球速を足す前（main f22e2fc、球団生成 seed 1〜300、PYTHONHASHSEED=0。PC）の値（表示用。`投手の特能と球速_改修指示.md`）。
 BEFORE: dict[str, Any] = {
@@ -84,8 +92,8 @@ BEFORE: dict[str, Any] = {
         "野手": {"お祭り男": 0.22, "カット打ち": 0.69, "チームプレイ○": 0.21, "ハイボールヒッター": 0.44, "プルヒッター": 0.4, "ホーム死守": 0.38, "ホーム突入": 0.59, "マルチ弾": 0.72, "ミート多用": -0.02, "レーザービーム": 0.14, "三振": 0.09, "併殺": 0.32, "内野安打○": 0.95, "守備職人": 0.72, "対ストレート○": 0.4, "広角打法": 0.64, "強振多用": 0.12, "悪球打ち": 0.26, "意外性": 0.17, "決勝打": 0.61, "積極守備": 0.35, "積極盗塁": 0.83, "積極走塁": 0.3, "逆境○": 0.21},
     },
     "保有率": {
-        "投手": {"キレ○": 14.1, "ゴロピッチャー": 5.7, "テンポ○": 7.3, "ポーカーフェイス": 5.6, "乱調": 3.6, "力配分": 4.4, "変化球中心": 13.6, "奪三振": 25.7, "寸前": 4.0, "打球反応○": 6.7, "緊急登板○": 8.1, "緩急○": 17.0, "要所○": 3.8, "負け運": 5.2, "逃げ球": 22.0, "速球中心": 12.1},
-        "野手": {"お祭り男": 4.0, "カット打ち": 7.9, "チームプレイ○": 8.2, "ハイボールヒッター": 4.0, "プルヒッター": 6.6, "ホーム死守": 2.6, "ホーム突入": 3.8, "マルチ弾": 4.6, "ミート多用": 9.0, "レーザービーム": 1.5, "三振": 32.1, "併殺": 14.9, "内野安打○": 18.9, "守備職人": 2.3, "対ストレート○": 6.5, "広角打法": 4.8, "強振多用": 9.3, "悪球打ち": 4.3, "意外性": 4.0, "決勝打": 10.3, "積極守備": 16.2, "積極盗塁": 12.0, "積極走塁": 16.7, "逆境○": 5.9},
+        "投手": {"キレ○": 14.1, "ゴロピッチャー": 7.6, "テンポ○": 7.3, "ポーカーフェイス": 5.6, "乱調": 3.6, "力配分": 4.4, "変化球中心": 13.6, "奪三振": 25.7, "寸前": 4.0, "打球反応○": 6.7, "緊急登板○": 9.0, "緩急○": 15.8, "要所○": 3.8, "負け運": 3.6, "逃げ球": 19.1, "速球中心": 12.1},
+        "野手": {"お祭り男": 4.0, "カット打ち": 7.9, "チームプレイ○": 8.2, "ハイボールヒッター": 4.0, "プルヒッター": 6.6, "ホーム死守": 2.6, "ホーム突入": 3.8, "マルチ弾": 3.5, "ミート多用": 9.0, "レーザービーム": 3.1, "三振": 32.1, "併殺": 14.9, "内野安打○": 18.9, "守備職人": 2.3, "対ストレート○": 6.5, "広角打法": 4.8, "強振多用": 9.3, "悪球打ち": 4.3, "意外性": 4.0, "決勝打": 10.3, "積極守備": 16.2, "積極盗塁": 13.3, "積極走塁": 16.7, "逆境○": 5.9},
     },
     "球速の差": {"キレ○": -0.7, "逃げ球": -0.37, "負け運": -1.08, "力配分": -0.61, "要所○": -0.36, "ポーカーフェイス": -0.9},
     "相関": {
@@ -361,11 +369,42 @@ def ability_checks(checks: Checks, frame: pd.DataFrame, prefix: str, kind: str) 
                 checks.add(f"{prefix}.ability_link.{role}_{name}_rate_before", KIND_INFO if kind == KIND_INFO else KIND_DESIGN,
                            f"{role} {name} 保有率（改修前±1.0）", value, low, high, section=SECTIONS["rate"], shown=f"{value:.1f}",
                            target=f"{low:.1f}〜{high:.1f}（改修前 {before:.1f}）", real=f"{rv:.1f}")
+        finish_checks(checks, frame, prefix, kind, role)
         for column, label in COLORS:
             value, rv = now[role]["相関"][column]["相関"], real[role]["相関"][column]["相関"]
             checks.add(f"{prefix}.ability_link.corr_{role}_{column}", kind, f"{role} 能力の総合と{label}の数の相関", value, rv - TOL_CORR, rv + TOL_CORR,
                        section=SECTIONS["corr"], shown="nan" if math.isnan(value) else f"{value:+.2f}",
                        target=f"{rv - TOL_CORR:+.2f}〜{rv + TOL_CORR:+.2f}", real=f"{rv:+.2f}")
+
+
+def finish_statistics(frame: pd.DataFrame, role: str) -> dict[str, dict[str, Any]]:
+    """特能の仕上げの対象の特能ごとの、保有率（%）と能力の差。区分の表にあるポジションだけで数える。"""
+    table = link_table(FINISH_PART)
+    rows = frame[frame["role"] == role]
+    column = segment_column(role)
+    std = standardized(rows, role, table["平均・SD"][role])
+    std = std - std.groupby(rows[column]).transform("mean")
+    out = {}
+    for name, entry in table["特能"][role].items():
+        part = rows[column].isin(list(entry["区分"]))
+        held = rows.loc[part, name].astype(bool)
+        out[name] = {"保有率": float(held.mean() * 100), "能力の差": {key: ability_difference(std.loc[part, key], held)["差"] for key in ABILITIES[role]}}
+    return out
+
+
+def finish_checks(checks: Checks, frame: pd.DataFrame, prefix: str, kind: str, role: str) -> None:
+    """特能の仕上げの12特能の、保有率（実在±3ポイント）と能力ごとの差（実在±0.4）。"""
+    real = link_table(FINISH_PART)["実在"][role]
+    for name, item in finish_statistics(frame, role).items():
+        value, rv = item["保有率"], real[name]["保有率"]
+        low, high = max(0.0, rv - TOL_RATE_REAL), rv + TOL_RATE_REAL
+        checks.add(f"{prefix}.special_finish.{role}_{name}_rate", kind, f"{role} {name} 保有率（実在±3）", value, low, high,
+                   section=SECTIONS["finish_rate"], shown=f"{value:.1f}", target=f"{low:.1f}〜{high:.1f}", real=f"{rv:.1f}")
+        for key, value in item["能力の差"].items():
+            rv = real[name]["能力の差"][key][0]
+            checks.add(f"{prefix}.special_finish.{role}_{name}_{key}_diff", kind, f"{role} {name} {key} 持つ−持たない", value, rv - TOL_DIFF, rv + TOL_DIFF,
+                       section=SECTIONS["finish_diff"], shown="nan" if math.isnan(value) else f"{value:+.2f}",
+                       target=f"{rv - TOL_DIFF:+.2f}〜{rv + TOL_DIFF:+.2f}", real=f"{rv:+.2f}", direction="")
 
 
 def share_se(share: float, n: int) -> float:
@@ -387,6 +426,11 @@ def real_errors(prefix: str) -> dict[str, float]:
                 a = r["能力の差"]["球速"]
                 se[f"{prefix}.ability_link.{role}_{name}_球速_diff"] = (math.sqrt(a["SD持つ"] ** 2 / n1 + a["SD持たない"] ** 2 / n0)
                                                                      if n1 > 1 and n0 > 1 else math.nan)
+        for name, r in link_table(FINISH_PART)["実在"][role].items():
+            # 人数は持つ選手（異なる選手）の数なので、全体の人数は保有率で割り戻す
+            se[f"{prefix}.special_finish.{role}_{name}_rate"] = share_se(r["保有率"], round(r["人数"] / r["保有率"] * 100))
+            for key, (_value, error) in r["能力の差"].items():
+                se[f"{prefix}.special_finish.{role}_{name}_{key}_diff"] = error
         for column, _label in COLORS:
             r = real[role]["相関"][column]
             se[f"{prefix}.ability_link.corr_{role}_{column}"] = (1 - r["相関"] ** 2) / math.sqrt(r["異なる選手の数"] - 1)

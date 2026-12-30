@@ -4,7 +4,7 @@ import random
 import pytest
 
 import app
-from generator import foreign_names, team_pitcher_age_role_fit, team_starter_rating_shape_fit
+from generator import foreign_names, team_pitcher_age_role_fit, team_special_finish_fit, team_starter_rating_shape_fit
 
 
 def test_first_draw_favors_the_decisive_pitch_without_consuming_shared_rng():
@@ -55,8 +55,8 @@ def test_finalize_only_changes_eligible_kire(card, expected):
 def test_roster_is_equal_with_early_plan_enabled_or_disabled(monkeypatch):
     # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
     monkeypatch.setattr(foreign_names, "imported_db_ready", lambda *a, **k: False)
-    # 最終段の投手の仕上げは能力・変化量・特能を見て動くので、比べるときは前後とも止める
-    for stage in (team_pitcher_age_role_fit, team_starter_rating_shape_fit):
+    # 最終段の投手と特能の仕上げは能力・変化量・特能を見て動くので、比べるときは前後とも止める
+    for stage in (team_pitcher_age_role_fit, team_starter_rating_shape_fit, team_special_finish_fit):
         monkeypatch.setattr(stage, "adjust", lambda *a, **k: None)
     master = app.load_master_data()
     active = app.generate_team(20376002, master=master)
