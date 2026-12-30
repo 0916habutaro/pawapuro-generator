@@ -1,6 +1,7 @@
 from copy import deepcopy
 import app
 from generator import team_presence_fit as fit
+from generator import team_pitcher_age_role_fit, team_starter_rating_shape_fit
 
 class Rng:
     def random(self): return 0.0
@@ -54,6 +55,9 @@ def test_count_floor_and_cap():
 
 def test_team_mode_only_presence_changes(monkeypatch):
     master=app.load_master_data()
+    # 最終段の投手の仕上げは能力・変化量・特能を見て動くので、比べるときは前後とも止める
+    for stage in (team_pitcher_age_role_fit, team_starter_rating_shape_fit):
+        monkeypatch.setattr(stage, "adjust", lambda *a, **k: None)
     seed=21100101
     # Search a short fixed block for a real amended team.
     for seed in range(seed,seed+5):
