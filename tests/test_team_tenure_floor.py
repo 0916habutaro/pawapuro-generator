@@ -45,8 +45,11 @@ class TenureFloorTests(unittest.TestCase):
         self.assertEqual(app.team_tenure_routes(26, 7, "若手素材型"), [])
 
     def test_retry_only_domestic_sampling_on_infeasible_draw(self):
-        with patch.object(app, "_generate_team_once", side_effect=[floor.TenureMinimumError(), {"players": []}]) as run:
-            self.assertEqual(app.generate_team(19), {"players": []})
+        # 最終段は球団のカラー（profile）も見るので、選手のいない球団にも入れておく
+        empty = {"players": [], "profile": app.build_team_profile(19)}
+        with patch.object(app, "_generate_team_once", side_effect=[floor.TenureMinimumError(), dict(empty)]) as run:
+            # 人数は、最終段のあとの選手で数え直す
+            self.assertEqual(app.generate_team(19), {**empty, "actual": app.team_composition_counts([])})
         self.assertEqual([c.args[:5] for c in run.call_args_list], [(19, "", None, None, "v1")] * 2)
         self.assertEqual([c.args[5] for c in run.call_args_list], [0, 1])
 

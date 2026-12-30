@@ -31,7 +31,13 @@ class TenureSourceMixTest(unittest.TestCase):
 
     def test_entry_point_keeps_slot_and_age_for_right_reliever(self):
         import app
-        m=app.load_master_data(); seed=20308030
+        from generator import foreign_names
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        no_db = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        no_db.start()
+        self.addCleanup(no_db.stop)
+        # 年齢構成の改修（PR #264）などで選手が入れ替わったので、同じ動きが起きる seed を選び直した
+        m=app.load_master_data(); seed=20291025
         # この比較は前段の補正単独の動きを確認する。後段の補正は両側で止める。
         with (patch.object(app, "adjust_team_residual_pitcher_mix"),
               patch.object(app, "adjust_team_veteran_right_relief_third_pitch"),
@@ -51,13 +57,19 @@ class TenureSourceMixTest(unittest.TestCase):
     def test_cross_role_swap_preserves_exact_career_multiset(self):
         from collections import Counter
         import app
-        m=app.load_master_data(); seed=20308156
+        from generator import foreign_names
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        no_db = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        no_db.start()
+        self.addCleanup(no_db.stop)
+        # 年齢構成の改修（PR #264）などで選手が入れ替わったので、同じ動きが起きる seed を選び直した
+        m=app.load_master_data(); seed=20302551
         with patch.object(app,"adjust_team_tenure_source_mix"):
             before=app.generate_team(seed,master=m)
         after=app.generate_team(seed,master=m)
         pairs=[(p,q) for p,q in zip(before["players"],after["players"],strict=True) if p!=q]
         self.assertEqual({(p["role"],p["position"],p["npb_years"],q["npb_years"]) for p,q in pairs},
-                         {("投手","先発",11,3),("野手","外野手",3,11)})
+                         {("投手","先発",4,3),("野手","二塁手",3,4)})
         self.assertEqual(len(pairs),2)
         career=lambda p:(p["age"],p["npb_years"],p["entry_route"],p["player_class"])
         self.assertEqual(Counter(career(p) for p,q in pairs),Counter(career(q) for p,q in pairs))
@@ -67,8 +79,23 @@ class TenureSourceMixTest(unittest.TestCase):
 
     def test_declines_a_new_fielder_in_the_30_plus_age_band(self):
         import app
-        m=app.load_master_data(); seed=20308028
+        from generator import foreign_names
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        no_db = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        no_db.start()
+        self.addCleanup(no_db.stop)
+        # 前の seed（20308028）は、選手が入れ替わって候補が1つもなくなり、断ることを確かめられていなかった。候補があって、
+        # 年齢の上限だけで断られる seed を選び、上限を外せば入れ替わることも確かめる
+        m=app.load_master_data(); seed=20308002
         with patch.object(app,"adjust_team_tenure_source_mix"):
             before=app.generate_team(seed,master=m)
         after=app.generate_team(seed,master=m)
         self.assertEqual(before["players"],after["players"])
+        native=app.adjust_team_native_career_pairs
+        def without_age_limit(*args,**kwargs):
+            kwargs.pop("max_new_fielder_age",None)
+            return native(*args,**kwargs)
+        with patch.object(app,"adjust_team_native_career_pairs",side_effect=without_age_limit):
+            unlimited=app.generate_team(seed,master=m)
+        new=[q for p,q in zip(before["players"],unlimited["players"],strict=True) if p!=q and q["role"]=="野手"]
+        self.assertTrue(any(q["age"]>=30 for q in new))

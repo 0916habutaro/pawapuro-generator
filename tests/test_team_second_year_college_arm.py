@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 import app
+from generator import foreign_names
 
 
 def fielder(**fields):
@@ -46,6 +47,10 @@ class TeamSecondYearCollegeArmTest(unittest.TestCase):
         self.assertEqual(missing["abilities"], {})
 
     def test_actual_team_generation_changes_only_eligible_arms(self):
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        no_db = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        no_db.start()
+        self.addCleanup(no_db.stop)
         master = app.load_master_data()
         with patch.object(app, "adjust_team_second_year_college_arm"):
             before = app.generate_team(20340204, master=master)

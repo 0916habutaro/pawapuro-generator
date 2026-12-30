@@ -12,6 +12,7 @@ import statistics
 from pathlib import Path
 
 import app
+from generator import foreign_names
 
 MASTER = app.load_master_data()
 PITCHERS = [app.generate_player("投手", "助っ人外国人用", MASTER, seed=seed) for seed in range(1, 601)]
@@ -105,10 +106,15 @@ def fingerprint(player: dict) -> str:
 # （app.FICTIONAL_PITCHER_SPEED_SHAPE_OVERRIDE = {} で表を空にすると元の指紋を再現できることを確かめた）。
 # 投手の特能と球速_改修指示.md（日本人の投手の6特能の付け替えの重みに球速を足した）で、架空球団用の日本人の投手の特能だけ変わった分（7人）も更新した
 # （app.FICTIONAL_ABILITY_SPECIAL_LINK_OVERRIDE に改修前の表を入れると元の指紋を再現できることを確かめた）。
+# 年齢・年数・入団経路の改修（PR #166・#167）、ドラフト候補の再調整（PR #215・#216）、日本人野手の弾道とパワーの年齢（PR #265）で変わった分も更新し、
+# 外国人名DBの有無で値が変わらないように、DBなしに固定した値にした（#140 の時点から1コミットずつ同じ seed を作り、この5つの改修以外では
+# 1人も変わっていないことを確かめた）。
 UNCHANGED_PATH = Path(__file__).resolve().parent / "fixtures" / "foreign_caution_unchanged.json"
 
 
-def test_japanese_and_draft_players_are_unchanged():
+def test_japanese_and_draft_players_are_unchanged(monkeypatch):
+    # 外国人名DBの有無で選手が変わらないように、DBなしに固定する
+    monkeypatch.setattr(foreign_names, "imported_db_ready", lambda *a, **k: False)
     expected = json.loads(UNCHANGED_PATH.read_text(encoding="utf-8"))
     assert sum(len(values) for values in expected.values()) == 100
     for key, values in expected.items():

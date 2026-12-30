@@ -66,8 +66,14 @@ class TestTeamRotationDepth(unittest.TestCase):
     def test_live_roster_refills_only_young_left_reliever(self):
         from collections import Counter
         from unittest.mock import patch
+        from generator import foreign_names
         from generator.tenure_floor import tenure_shortfall
-        seed=20317186
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        no_db = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        no_db.start()
+        self.addCleanup(no_db.stop)
+        # 年齢構成の改修（PR #264）などで選手が入れ替わったので、同じ動きが起きる seed を選び直した
+        seed=20302622
         master=app.load_master_data()
         with patch.object(app.starter_year_balance,"rotation_depth_options",return_value=([], [])):
             before=app.generate_team(seed,master=master)

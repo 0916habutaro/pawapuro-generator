@@ -38,12 +38,17 @@ def fingerprint(value):
 # （app.FICTIONAL_PITCHER_SPEED_SHAPE_OVERRIDE = {} で表を空にすると元の指紋を再現できることを確かめた）。
 # 投手の特能と球速_改修指示.md（日本人の投手の6特能の付け替えの重みに球速を足した）で、架空球団用の投手3人と team_roster 2件（中の日本人投手）の
 # 特能が変わった分を更新した（app.FICTIONAL_ABILITY_SPECIAL_LINK_OVERRIDE に改修前の表を入れると元の指紋を再現できることを確かめた）。
+# 年齢・年数・入団経路の改修（PR #166・#167）、ドラフト候補の再調整（PR #215・#216）、一塁手の投打（PR #264）、日本人野手の弾道とパワーの年齢
+# （PR #265・#266）で変わった分も更新し、外国人名DBの有無で値が変わらないように、DBなしに固定した値にした（#140 の時点から1コミットずつ
+# 同じ seed を作り、この7つの改修以外では1人も変わっていないこと、外国人は1人も変わっていないことを確かめた）。
 # 改修前の app.py で作った指紋と比べるスクリプト。PYTHONHASHSEED を固定した別プロセスで比べる
 # （ハッシュによらないことは test_hash_independence.py で確かめている。念のための固定）。
 BASELINE_SCRIPT = r"""
 import hashlib, json, logging, sys
 sys.path.insert(0, sys.argv[1])
 import app
+from generator import foreign_names
+foreign_names.imported_db_ready = lambda *args, **kwargs: False
 baseline = json.load(open(sys.argv[2], encoding="utf-8"))
 master = app.load_master_data()
 fp = lambda value: hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()

@@ -41,10 +41,16 @@ class CollegeOutfieldAllocationTest(unittest.TestCase):
         from collections import Counter
         from unittest.mock import patch
         import app
+        from generator import foreign_names
         from generator.tenure_floor import tenure_shortfall
 
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        no_db = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        no_db.start()
+        self.addCleanup(no_db.stop)
         m=app.load_master_data()
-        for seed,year,infield in ((20292045,5,"三塁手"),(20292067,4,"遊撃手")):
+        # 年齢構成の改修（PR #264）などで選手が入れ替わったので、同じ動きが起きる seed を選び直した
+        for seed,year,infield in ((20291008,5,"三塁手"),(20291182,4,"遊撃手")):
             a=app.generate_team(seed,master=m)["players"]
             with patch.object(app,"adjust_team_college_outfield"):
                 b=app.generate_team(seed,master=m)["players"]

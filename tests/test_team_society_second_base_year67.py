@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 import app
+from generator import foreign_names
 from generator.tenure_floor import tenure_shortfall
 
 
@@ -48,8 +49,13 @@ class SocietySameTenureSecondBaseTest(unittest.TestCase):
             self.assertEqual(draw.call_args.kwargs["team_fielder_slot"][0],29)
 
     def test_team_generation_keeps_all_tenures_and_other_slots(self):
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        no_db = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        no_db.start()
+        self.addCleanup(no_db.stop)
         master = app.load_master_data()
-        for seed, year in ((20291023, 6), (20291051, 7)):
+        # 年齢構成の改修（PR #264）などで選手が入れ替わったので、同じ動きが起きる seed を選び直した
+        for seed, year in ((20291126, 6), (20291062, 7)):
             after = app.generate_team(seed, master=master)["players"]
             with patch.dict(app.TEAM_SOCIETY_2B_SAME_TENURE_RATES, {6:0.0,7:0.0}):
                 before = app.generate_team(seed, master=master)["players"]
