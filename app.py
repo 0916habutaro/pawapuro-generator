@@ -134,7 +134,7 @@ from generator import team_prime_catcher_fielding_restore
 from generator import team_ability_range_fit
 from generator import team_foreign_aptitude_fit
 from generator import team_catcher_age_curve_fit, team_entry_route_fit, team_rookie_spread_fit
-from generator import team_pitcher_age_role_fit, team_starter_rating_shape_fit
+from generator import team_pitcher_age_role_fit, team_special_finish_fit, team_starter_rating_shape_fit
 from generator import team_senior_outfield_speed_fit as senior_of_speed_fit
 from generator import team_senior_outfield_arm_fit as senior_of_arm_fit
 from generator import team_senior_outfield_fielding_fit as senior_of_fielding_fit
@@ -12895,6 +12895,14 @@ def generate_team(
                         pitcher_speed_value=pitcher_speed_value, set_pitcher_speed=set_pitcher_speed,
                         primary_breaking_balls=primary_breaking_balls, primary_total_movement=primary_total_movement,
                         pitch_movement=pitch_movement, breaking_by_name=BREAKING_BY_NAME,
+                    )
+                    team_special_finish_fit.adjust(
+                        result["players"], ability_master, make_sub_rng=make_sub_rng,
+                        ability_special_link=fictional_ability_special_link,
+                        ability_numeric_value=ability_numeric_value, special_count_bounds=special_count_bounds,
+                        is_countable_special=is_countable_special, is_special_allowed_for_player=is_special_allowed_for_player,
+                        aptitude_keys=PITCHER_APTITUDE_KEYS, special_rivals=fictional_special_rivals,
+                        conflicts=FICTIONAL_SPECIAL_CONFLICTS,
                     )
                     team_entry_route_fit.adjust(
                         result["players"], make_sub_rng=make_sub_rng,
