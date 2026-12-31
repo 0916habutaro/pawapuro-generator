@@ -110,6 +110,7 @@ def fingerprint(player: dict) -> str:
 # 年齢・年数・入団経路の改修（PR #166・#167）、ドラフト候補の再調整（PR #215・#216）、日本人野手の弾道とパワーの年齢（PR #265）で変わった分も更新し、
 # 外国人名DBの有無で値が変わらないように、DBなしに固定した値にした（#140 の時点から1コミットずつ同じ seed を作り、この5つの改修以外では
 # 1人も変わっていないことを確かめた）。
+# 名を選ぶ乱数の種から、環境（WindowsとLinuxなど）で末尾の1桁が変わる小数を外した（PR #269）ので、日本人の投手の名前と肌の色だけ変わった分も更新した。
 UNCHANGED_PATH = Path(__file__).resolve().parent / "fixtures" / "foreign_remaining_unchanged.json"
 
 
