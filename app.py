@@ -5648,7 +5648,9 @@ def choose_japanese_name(rng: random.Random, names: dict[str, Any], prefecture: 
     # 名は別の乱数で選ぶ（名の一覧や重みを変えても、名より後に決まる能力などが変わらないように）。
     # 種は共通の乱数の今の状態から作り（乱数を進めない。hash() は PYTHONHASHSEED で変わるので使わない）、
     # 共通の乱数は改修前の一覧（53個）の rng.choice と同じだけ空回しする。
-    sub_seed = int.from_bytes(hashlib.sha256(repr(rng.getstate()).encode("utf-8")).digest()[:8], "big")
+    # 状態のうち gauss が取り置いた小数は種に入れない（末尾の1桁が計算ライブラリ（WindowsとLinuxなど）で違い、名前が丸ごと変わるため）。
+    version, internal_state, _gauss_next = rng.getstate()
+    sub_seed = int.from_bytes(hashlib.sha256(repr((version, internal_state, None)).encode("utf-8")).digest()[:8], "big")
     rng.choice(range(JAPANESE_GIVEN_NAME_LEGACY_COUNT))
     given_names, cum_weights = japanese_given_name_table(entry["名"])
     given_name = random.Random(f"japanese_given_name_v1:{sub_seed}").choices(given_names, cum_weights=cum_weights, k=1)[0]

@@ -3,6 +3,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
@@ -101,21 +102,61 @@ def test_profile_displays_pro_year_or_no_experience():
     assert "プロ" in legacy and "不明" in legacy
 
 
-def test_career_history_does_not_modify_abilities_or_specials(monkeypatch):
+CAREER_FREE_KEYS = ("abilities", "special_abilities", "breaking_balls", "player_class", "growth_type", "archetype")
+CAREER_SEEDS = (314159, *range(1, 31))
+
+
+def _players_with_changed_history(monkeypatch, role, pro_years):
+    """同じ seed で、経歴（入団経路・入団年齢・年数）だけを差し替える前と後の選手の組。"""
     master = app.load_master_data()
-    baseline = app.generate_player("投手", "架空球団用", master, seed=314159)
-    monkeypatch.setattr(
-        app,
-        "generate_career_history",
-        lambda **_kwargs: {"entry_route": "その他", "pro_entry_age": 27, "pro_years": 2},
-    )
-    changed_history = app.generate_player("投手", "架空球団用", master, seed=314159)
-    assert changed_history["abilities"] == baseline["abilities"]
-    assert changed_history["special_abilities"] == baseline["special_abilities"]
-    assert changed_history["breaking_balls"] == baseline["breaking_balls"]
-    assert changed_history["player_class"] == baseline["player_class"]
-    assert changed_history["growth_type"] == baseline["growth_type"]
-    assert changed_history["archetype"] == baseline["archetype"]
+    pairs = []
+    for seed in CAREER_SEEDS:
+        baseline = app.generate_player(role, "架空球団用", master, seed=seed)
+        if baseline["roster_origin"] != "domestic":
+            continue
+        with monkeypatch.context() as patched:
+            patched.setattr(
+                app,
+                "generate_career_history",
+                lambda **_kwargs: {"entry_route": "その他", "pro_entry_age": 27, "pro_years": pro_years},
+            )
+            pairs.append((baseline, app.generate_player(role, "架空球団用", master, seed=seed)))
+    assert len(pairs) >= 20
+    return pairs
+
+
+@pytest.mark.parametrize("role", ["投手", "野手"])
+@pytest.mark.parametrize("pro_years", [2, 5, 12])
+def test_career_history_does_not_modify_abilities_or_specials(monkeypatch, role, pro_years):
+    # 年数で変えると決めた処理（投手の1〜3年目の回復、第一変化量の配分、右救援の球種、牽制○）を止めれば、経歴を変えても
+    # 能力・特能・変化球・選手格・型は変わらない（経歴の抽選が、ほかの抽選の乱数をずらさない）
+    monkeypatch.setattr(app, "FICTIONAL_EARLY_PITCHER_RECOVERY", {})
+    monkeypatch.setattr(app, "fictional_tenure_pitch_movement", lambda balls, **_kwargs: balls)
+    monkeypatch.setattr(app, "fictional_right_relief_pitches", lambda balls, **_kwargs: balls)
+    monkeypatch.setattr(app, "pro_year_special_multiplier", lambda *_args: 1.0)
+    for baseline, changed in _players_with_changed_history(monkeypatch, role, pro_years):
+        for key in CAREER_FREE_KEYS:
+            assert changed[key] == baseline[key], f"{role} seed {baseline['seed']} {key}"
+
+
+@pytest.mark.parametrize("pro_years", [2, 5, 12])
+def test_career_history_modifies_only_the_year_based_items(monkeypatch, pro_years):
+    # 処理を止めないとき、年数で変わるのは、投手の回復（1〜3年目が関わるときだけ）・変化球・牽制○だけ
+    def without_year_items(player):
+        ranked = {name: rank for name, rank in player["abilities"]["ranked_specials"].items() if name != "回復"}
+        return {
+            **{key: player[key] for key in ("player_class", "growth_type", "archetype")},
+            "abilities": {**player["abilities"], "ranked_specials": ranked},
+            "special_abilities": [name for name in player["special_abilities"] if name != "牽制○"],
+        }
+
+    recovery_changes = 0
+    for baseline, changed in _players_with_changed_history(monkeypatch, "投手", pro_years):
+        assert without_year_items(changed) == without_year_items(baseline), f"seed {baseline['seed']}"
+        if changed["abilities"]["ranked_specials"].get("回復") != baseline["abilities"]["ranked_specials"].get("回復"):
+            assert min(baseline["pro_years"], pro_years) <= 3
+            recovery_changes += 1
+    assert recovery_changes or pro_years > 3
 
 
 def test_career_rng_does_not_change_age_rng_stream():

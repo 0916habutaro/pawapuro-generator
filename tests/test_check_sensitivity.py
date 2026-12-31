@@ -5,6 +5,8 @@
 - 悪くする処理は、生成のワーカープロセスの中（`_init`）だけで行い、本体のコードには残さない。
 - 比較は checklib.compare_snapshot（生成側の誤差の3倍を超えて、範囲の中心から遠ざかったら「悪化」）。
 - data/config/check_snapshot.csv が正式な結果で作られていることが前提。意図した変更でスナップショットを更新したら、そのまま通る。
+- スナップショットは、外国人名DB（data/imported/foreign_names.sqlite。Git 管理外）のある環境で作っている。DBのない環境では、外国人の名前の
+  抽選から乱数がずれて別の標本になり、悪くしていない生成でも誤差の範囲を少し超えて落ちることがある（判定はゆるめない。DBのある環境で確かめる）。
 - 時間は数分かかる（並列で生成する）。
 """
 from __future__ import annotations
@@ -25,6 +27,7 @@ sys.path.insert(0, str(APP_DIR / "scripts"))
 import check_pitcher_control  # noqa: E402
 import checklib  # noqa: E402
 import validate_team_mode  # noqa: E402
+from generator import foreign_names  # noqa: E402
 
 BOOT = 50
 WORKERS = max(1, min(12, (os.cpu_count() or 2) - 2))
@@ -85,7 +88,8 @@ def _pitcher_graded(kind: str) -> list[checklib.Check]:
 
 def test_unmodified_generation_has_no_worse_items():
     worse, _better = _compare(_pitcher_graded("pitcher"))
-    assert worse.empty, worse.to_string()
+    note = "" if foreign_names.imported_db_ready() else "\n（外国人名DBがない環境なので、スナップショットとは別の標本。DBのある環境で確かめる）"
+    assert worse.empty, worse.to_string() + note
 
 
 def test_reliever_control_plus_three_is_worse():

@@ -99,13 +99,21 @@ class TestTeamStarterYearFollowup(unittest.TestCase):
 
     def test_real_team_generation_can_apply_both_without_rerouting_other_players(self):
         from collections import Counter
+        from generator import foreign_names
         from generator.tenure_floor import tenure_shortfall
+        # 外国人名DBの有無で球団が変わらないように、DBなしに固定する
+        no_db = patch.object(foreign_names, "imported_db_ready", return_value=False)
+        no_db.start()
+        self.addCleanup(no_db.stop)
         master=app.load_master_data()
         # 年齢帯の目標を2022〜2026年版の年末満年齢にしてから（年齢・年数・入団経路の偏り_2026-12-17.md）、左右の両方が
         # 同じ球団で起きる seed が見つからない（760球団で0）ので、左（役割の入れ替え2人）と右（3人）を別の球団で確かめる。
-        for seed,changed,moved in ((20315020,2,2),(20315039,3,0)):
+        # 年齢構成の改修（PR #264）などで選手が入れ替わったので、同じ動きが起きる seed を選び直した。あとの段の
+        # 「残った投手の役割・年数」の入れ替えは、この補正のあとの投手を見て別の投手も動かすので、両側で止める。
+        for seed,changed,moved in ((20302037,2,2),(20291133,3,0)):
             with self.subTest(seed=seed):
-                with patch.object(app.starter_year_balance,"rotation_depth_options",return_value=([], [])):
+                with (patch.object(app.starter_year_balance,"rotation_depth_options",return_value=([], [])),
+                      patch.object(app,"adjust_team_residual_pitcher_mix")):
                     with patch.object(app,"adjust_team_starter_year_followup",return_value=None):
                         before=app.generate_team(seed,master=master)
                     after=app.generate_team(seed,master=master)

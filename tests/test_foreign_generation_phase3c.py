@@ -2,6 +2,7 @@ import hashlib
 import json
 
 import app
+from generator import foreign_names
 from scripts import validate_foreign_generation_phase2 as phase2
 
 
@@ -54,18 +55,21 @@ def test_returnee_year_invariants_and_rate_parameter():
                 assert context["npb_first_entry_year"] < context["npb_stint_start_year"]
 
 
-def test_existing_foreign_import_seed_regression():
+def test_existing_foreign_import_seed_regression(monkeypatch):
+    # 外国人名DBの有無で名前（と、その後の抽選）が変わるので、DBなしに固定する。値は、DBなしで #140 の時点から1コミットずつ作って、
+    # 変わっていないことを確かめたもの（生成は変えていない）
+    monkeypatch.setattr(foreign_names, "imported_db_ready", lambda *a, **k: False)
     expected = {
         # 外国人投手は実在準拠バランス（apply_foreign_pitcher_balance）で再調整した値。
         # 外国人の残り_改修指示.md で特能（対ランナー×など）の確率とランク特能の重みを変えたので更新した。
         # 外国人の要注意_改修指示.md でコントロールをスタミナに効かせる掛け目・先発のスタミナの散らばりを変えたので更新した
         # 能力との結びつき_外国人_改修指示.md でランク特能の重み・能力の傾き・能力による特能の付け替えを入れたので更新した（特能・ランク特能だけ変わった）
-        ("投手", 2026092803): "431ab4f11ca519dcf017ecd5c1f1daff3ae08382356ae05327bf0bb81e7d04b2",
+        ("投手", 2026092803): "34119285595d75213b8cc176ba8e59eaf25fcd9c2fb893201771efe73dd30ac2",
         # 外国人野手は実在準拠バランス（apply_foreign_fielder_balance）で再調整した値。
         # 外国人の残り_改修指示.md で年齢の重み・走力・打撃因子の掛け目を変えたので更新した。
         # 外国人の要注意_改修指示.md でパワーの形・守備力の掛け目・ポジション・打席・三塁手のサブポジ数を変えたので更新した
         # 能力との結びつき_外国人_改修指示.md でランク特能の重み・能力の傾き・能力による特能の付け替えを入れたので更新した（特能・ランク特能だけ変わった）
-        ("野手", 2026092804): "47d5e10aa768e6e161fc802fbca2ad5c57b3c7aabc839bca22b41939a67dedb5",
+        ("野手", 2026092804): "fda2165795991a260596b3688a6c6c29ff2c52a37ce5a63e52f373fe89bfceb7",
     }
     master = app.load_master_data()
     for (role, seed), expected_hash in expected.items():
